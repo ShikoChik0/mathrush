@@ -1,32 +1,136 @@
-# React + TypeScript + Vite
+<div align="center">
+  <a href="https://mathrush.nekos.my.id">
+    <img src="./public/og-image.png" alt="MathRush Banner" width="100%" style="border-radius: 16px;" />
+  </a>
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+  <h1>⚡ MathRush — Arena Hitung Cepat Semua Kalangan</h1>
 
-Currently, two official plugins are available:
+  <p>
+    Aplikasi latihan hitung cepat berbasis web (<strong>PWA Offline-First</strong>) dengan <strong>Smart Telemetry AI Coach</strong>, <strong>14+ Perpustakaan Trik Interaktif</strong>, <strong>Adu Link Soal Kembar</strong>, dan <strong>Top 10 Global Anti-Cheat</strong>.
+  </p>
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+  <p>
+    <a href="https://mathrush.nekos.my.id">
+      <img src="https://img.shields.io/badge/Live_Demo-mathrush.nekos.my.id-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
+    </a>
+    <img src="https://img.shields.io/badge/Version-2.1-10B981?style=for-the-badge" alt="Version" />
+    <img src="https://img.shields.io/badge/PWA-Offline_Ready-F59E0B?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Ready" />
+    <a href="https://github.com/ShikoChik0/mathrush/blob/main/LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-slate?style=for-the-badge" alt="License" />
+    </a>
+  </p>
 
-## React Compiler
+  <p>
+    <img src="https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB" />
+    <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+    <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" />
+    <img src="https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white" />
+    <img src="https://img.shields.io/badge/IndexedDB_(Dexie)-1E293B?style=flat-square" />
+  </p>
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+  <p>
+    <a href="https://mathrush.nekos.my.id"><strong>🌐 Mainkan Sekarang</strong></a> ·
+    <a href="#-fitur-utama">Fitur</a> ·
+    <a href="#%EF%B8%8F-arsitektur--anti-cheat">Arsitektur</a> ·
+    <a href="#-menjalankan-secara-lokal">Instalasi Lokal</a> ·
+    <a href="#%EF%B8%8F-roadmap">Roadmap</a>
+  </p>
+</div>
 
-## Expanding the Oxlint configuration
+---
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+## ✨ Fitur Utama
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+| Fitur | Deskripsi |
+| :--- | :--- |
+| **🎮 3 Mode Permainan** | **Mode Waktu** (`15s / 30s / 60s / 120s`), **Mode Sprint** (`10 / 25 / 50 soal` tanpa timer mundur), dan **Latihan Zen** (timer bebas tanpa tekanan poin). |
+| **🔥 4 Tingkat Kesulitan** | **Mudah (1x)**, **Sedang (3x)**, **Sulit (8x)**, hingga **Insane (20x)** yang mencakup pangkat (`xʸ`), akar (`√`), persen (`%`), modulo, dan pembagian 2 desimal (`8,33`). |
+| **🧠 Smart Telemetry AI Coach** | Menganalisis catatan waktu per soal (ms) dari 30 sesi terakhir secara **100% lokal & offline** untuk mendeteksi operasi terlemah, tren kecepatan, dan merekomendasikan latihan personal. |
+| **📚 Perpustakaan Trik (14+ Trik)** | Materi hitung cepat terstruktur (**Dasar, Menengah, Lanjutan, Insane**) lengkap dengan contoh visual dan tombol **Latihan 5 Soal Interaktif** per trik. |
+| **⚔️ Adu Link Teman (Soal Kembar)** | Tantang teman lewat link (`/?c=...`). Menggunakan *Seeded PRNG (Mulberry32)* sehingga kedua pemain mengerjakan urutan soal yang **100% identik** tanpa beban database tambahan. |
+| **🏆 Top 10 Global & Misi WIB** | Papan peringkat terverifikasi server + Misi Harian (`00:00 WIB`) dan Mingguan (`Malam Minggu 00:00 WIB`) dengan deteksi anti-manipulasi jam perangkat. |
+| **📱 Offline-First PWA** | Tetap bisa dibuka dan dimainkan tanpa sinyal internet. Progres lokal tersimpan di **IndexedDB (Dexie.js)** dan otomatis tersinkron ke Cloud saat kembali online. |
+| **⚡ Ergonomi Hitung Cepat** | *Auto-submit* instan saat jawaban benar, bebas *Backspace*, *Cooldown Skip 0,8d*, efek suara *Web Audio API* (0 KB aset MP3), animasi 60fps, serta Mode Terang & Gelap. |
+
+---
+
+## 🛡️ Arsitektur & Anti-Cheat
+
+MathRush dirancang agar aman digunakan publik tanpa mengorbankan kenyamanan bermain offline:
+
+1. **Verifikasi Server-Side (Supabase PostgreSQL RPC):** Skor dari client tidak pernah dipercaya mentah-mentah. Setiap sesi *Ranked* mengirimkan log operasi & durasi ke fungsi `submit_ranked_session`, di mana PostgreSQL menghitung ulang kebenaran matematika, mengecek konsistensi durasi total, dan menolak anomali bot.
+2. **Row Level Security (RLS) Ketat:** Seluruh tabel profil, rekor, dan klaim misi dikunci dari penulisan langsung lewat `anon_key`. Perubahan data hanya diizinkan melalui prosedur RPC tervalidasi (`SECURITY DEFINER`).
+3. **Sinkronisasi Zona Waktu Server:** Validasi klaim Misi Harian & Mingguan dikunci pada zona waktu `Asia/Jakarta` (WIB / UTC+7) di server untuk mencegah kecurangan ubah jam perangkat.
+4. **Fair Play Duel Link:** Sesi *Adu Link Teman* menghitung Skor Murni secara adil untuk perbandingan *Head-to-Head*, tetapi diisolasi agar tidak masuk ke Top 10 Global.
+
+---
+
+## 🗂️ Struktur Proyek
+
+```text
+mathrush/
+├── public/          # Ikon PWA multi-ukuran, favicon, & banner Open Graph
+├── scripts/         # Skrip generator aset PNG/OG otomatis
+├── src/
+│   ├── components/  # UI modular (WelcomeGate, LearnView, ChallengesView, UserAvatar)
+│   ├── data/        # 14+ materi & generator soal Perpustakaan Trik
+│   ├── db/          # Skema Dexie.js (IndexedDB), Rolling 30 riwayat, & helper WIB
+│   ├── engine/      # Math engine, Seeded RNG, AI Coach, Web Audio SFX, & filter kata
+│   ├── lib/         # Inisialisasi client Supabase
+│   ├── pages/       # Halaman Kebijakan Privasi (/privacy) & Syarat Ketentuan (/terms)
+│   └── services/    # Sinkronisasi Cloud, Google OAuth, Antrean Offline, & RPC calls
+├── index.html       # Meta SEO, Open Graph, & Twitter Card
+└── vite.config.ts   # Konfigurasi Vite + Tailwind v4 + Workbox PWA
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+---
+
+## 🚀 Menjalankan Secara Lokal
+
+### Prasyarat
+- Node.js v20+
+- Proyek Supabase *(opsional — aplikasi tetap berjalan penuh dalam mode Guest Offline tanpa konfigurasi .env)*
+
+### Instalasi
+```bash
+# 1. Clone repository
+git clone https://github.com/ShikoChik0/mathrush.git
+cd mathrush
+
+# 2. Install seluruh dependency
+npm install
+
+# 3. Salin template environment & isi kunci Supabase kamu
+cp .env.example .env
+
+# 4. Jalankan server development
+npm run dev
+```
+
+### Build Produksi
+```bash
+npm run build
+npm run preview
+```
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Core Math Engine (4 tingkat kesulitan termasuk Mode Insane 20x)
+- [x] Anti-Cheat Server-Side (Supabase RPC + RLS) & Google OAuth
+- [x] Offline-First PWA (Dexie.js + Service Worker + Auto-Sync)
+- [x] Smart Telemetry AI Coach & 14+ Perpustakaan Trik Interaktif
+- [x] Mode Adu Link Teman (Seeded RNG Soal Kembar)
+- [x] Deploy Produksi (mathrush.nekos.my.id via Nginx + Cloudflare Tunnel)
+- [ ] Packaging Android APK via Capacitor + GitHub Actions Releases
+- [ ] Dukungan Google Sign-In Native di Android (release.keystore & SHA-1)
+
+---
+
+## 📄 Lisensi & Privasi
+
+Dirilis di bawah lisensi MIT. Lihat halaman [Kebijakan Privasi](https://mathrush.nekos.my.id/privacy) dan [Syarat & Ketentuan](https://mathrush.nekos.my.id/terms) untuk detail pengelolaan data pengguna.
+
+Dibuat dengan ⚡ oleh [ShikoChik0](https://github.com/ShikoChik0)
