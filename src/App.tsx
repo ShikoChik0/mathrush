@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, type PointerEvent, type Keybo
 import { Link } from 'react-router-dom';
 import {
   Zap,
+  Play,
   Trophy,
   User,
   Volume2,
@@ -69,60 +70,87 @@ import {
 } from './services/syncService';
 import { supabase } from './lib/supabase';
 
-type ScreenView = 'home' | 'countdown' | 'playing' | 'result' | 'leaderboard' | 'profile';
+type ScreenView = 'home' | 'countdown' | 'playing' | 'result' | 'quests' | 'leaderboard' | 'profile';
 
 const DIFFICULTY_META: Record<
   Difficulty,
-  { name: string; mult: string; desc: string; badge: string; border: string; activeBg: string }
+  {
+    name: string;
+    pillText: string;
+    desc: string;
+    targetText: string;
+    xpText: string;
+    badgeLight: string;
+    badgeDark: string;
+    borderActive: string;
+    bgActiveLight: string;
+    bgActiveDark: string;
+  }
 > = {
   easy: {
     name: 'Mudah',
-    mult: '1x',
-    desc: 'Angka dasar (+ − × ÷)',
-    badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-    border: 'border-emerald-500',
-    activeBg: 'bg-emerald-500/10',
+    pillText: '1x Poin · Base 100',
+    desc: 'Tambah, kurang, kali & bagi angka satuan ramah pemula.',
+    targetText: 'Target Ideal: 1,5d/soal',
+    xpText: '+5 XP Misi/benar',
+    badgeLight: 'bg-emerald-100 text-emerald-700',
+    badgeDark: 'bg-emerald-500/20 text-emerald-300',
+    borderActive: 'border-emerald-500',
+    bgActiveLight: 'bg-emerald-50/60',
+    bgActiveDark: 'bg-emerald-500/10',
   },
   medium: {
     name: 'Sedang',
-    mult: '3x',
-    desc: 'Puluhan & perkalian cepat',
-    badge: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-    border: 'border-blue-500',
-    activeBg: 'bg-blue-500/10',
+    pillText: '3x Poin · Base 300',
+    desc: 'Angka puluhan menengah untuk melatih kecepatan refleks.',
+    targetText: 'Target Ideal: 2,5d/soal',
+    xpText: '+12 XP Misi/benar',
+    badgeLight: 'bg-blue-100 text-blue-700',
+    badgeDark: 'bg-blue-500/20 text-blue-300',
+    borderActive: 'border-blue-500',
+    bgActiveLight: 'bg-blue-50/60',
+    bgActiveDark: 'bg-blue-500/10',
   },
   hard: {
     name: 'Sulit',
-    mult: '8x',
-    desc: 'Ratusan & dua digit',
-    badge: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
-    border: 'border-violet-500',
-    activeBg: 'bg-violet-500/10',
+    pillText: '8x Poin · Base 800',
+    desc: 'Angka ratusan dan perkalian/pembagian dua digit.',
+    targetText: 'Target Ideal: 4,0d/soal',
+    xpText: '+25 XP Misi/benar',
+    badgeLight: 'bg-violet-100 text-violet-700',
+    badgeDark: 'bg-violet-500/20 text-violet-300',
+    borderActive: 'border-violet-500',
+    bgActiveLight: 'bg-violet-50/60',
+    bgActiveDark: 'bg-violet-500/10',
   },
   insane: {
     name: 'Insane',
-    mult: '20x',
-    desc: 'x², √, %, mod & 2 Desimal',
-    badge: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
-    border: 'border-rose-500',
-    activeBg: 'bg-rose-500/10',
+    pillText: '20x Poin · Base 2.000',
+    desc: 'Pangkat x², Akar √x, Persen %, Modulo & Bagi 2 Desimal (8,33).',
+    targetText: 'Target Ideal: 6,0d/soal',
+    xpText: '+50 XP Misi/benar',
+    badgeLight: 'bg-rose-100 text-rose-700',
+    badgeDark: 'bg-rose-500/20 text-rose-300',
+    borderActive: 'border-rose-500',
+    bgActiveLight: 'bg-rose-50/60',
+    bgActiveDark: 'bg-rose-500/10',
   },
 };
 
-const BASIC_OPS: { id: Operation; label: string }[] = [
-  { id: 'mixed', label: 'Campur' },
-  { id: 'add', label: 'Tambah (+)' },
-  { id: 'sub', label: 'Kurang (−)' },
-  { id: 'mul', label: 'Kali (×)' },
-  { id: 'div', label: 'Bagi (÷)' },
+const BASIC_OPS: { id: Operation; label: string; symbol: string }[] = [
+  { id: 'mixed', label: 'Campuran', symbol: '★' },
+  { id: 'add', label: 'Tambah', symbol: '+' },
+  { id: 'sub', label: 'Kurang', symbol: '−' },
+  { id: 'mul', label: 'Kali', symbol: '×' },
+  { id: 'div', label: 'Bagi Bulat', symbol: '÷' },
 ];
 
-const INSANE_OPS: { id: Operation; label: string }[] = [
-  { id: 'pow', label: 'Pangkat (xʸ)' },
-  { id: 'sqrt', label: 'Akar (√)' },
-  { id: 'pct', label: 'Persen (%)' },
-  { id: 'mod', label: 'Modulo' },
-  { id: 'div_dec', label: 'Bagi 2 Desimal' },
+const INSANE_OPS: { id: Operation; label: string; symbol: string }[] = [
+  { id: 'pow', label: 'Pangkat', symbol: 'xʸ' },
+  { id: 'sqrt', label: 'Akar', symbol: '√' },
+  { id: 'pct', label: 'Persen', symbol: '%' },
+  { id: 'mod', label: 'Modulo', symbol: 'mod' },
+  { id: 'div_dec', label: '2 Desimal', symbol: ',00' },
 ];
 
 const LEADERBOARD_MODES = [
@@ -152,9 +180,9 @@ export default function App() {
 
   // === LOBBY CONFIGURATION ===
   const [gameMode, setGameMode] = useState<GameMode>('ranked_timed');
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  const [difficulty, setDifficulty] = useState<Difficulty>('easy');
   const [selectedOps, setSelectedOps] = useState<Operation[]>(['mixed']);
-  const [timedPresetSec, setTimedPresetSec] = useState<number>(30);
+  const [timedPresetSec, setTimedPresetSec] = useState<number>(60);
   const [sprintTargetQ, setSprintTargetQ] = useState<number>(25);
   const [zenCustomSec, setZenCustomSec] = useState<number>(60);
   const [zenUnlimited, setZenUnlimited] = useState<boolean>(false);
@@ -167,7 +195,7 @@ export default function App() {
   const [liveScore, setLiveScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
   const [answeredCount, setAnsweredCount] = useState<number>(0);
-  const [timeLeftMs, setTimeLeftMs] = useState<number>(30000);
+  const [timeLeftMs, setTimeLeftMs] = useState<number>(60000);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [isSkipCooldown, setIsSkipCooldown] = useState<boolean>(false);
   const [flashState, setFlashState] = useState<'none' | 'correct' | 'wrong'>('none');
@@ -178,7 +206,7 @@ export default function App() {
   const [lastSyncNote, setLastSyncNote] = useState<string>('');
 
   // === LEADERBOARD STATE ===
-  const [lbModeKey, setLbModeKey] = useState<string>('timed_30s');
+  const [lbModeKey, setLbModeKey] = useState<string>('timed_60s');
   const [lbDifficulty, setLbDifficulty] = useState<Difficulty>('medium');
   const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
   const [lbLoading, setLbLoading] = useState<boolean>(false);
@@ -187,7 +215,7 @@ export default function App() {
   const [editUsername, setEditUsername] = useState<string>('');
   const [editBio, setEditBio] = useState<string>('');
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [profileTab, setProfileTab] = useState<'quests' | 'history' | 'settings'>('quests');
+  const [profileTab, setProfileTab] = useState<'history' | 'settings'>('history');
 
   // === REFS ANTI STALE-CLOSURE ===
   const inputRef = useRef<HTMLInputElement>(null);
@@ -359,7 +387,6 @@ export default function App() {
     setLastSummary(summary);
     setScreen('result');
 
-    // Simpan ke Rolling 30 Riwayat Lokal
     if (finalLogs.length > 0) {
       await saveLocalSessionRolling30({
         mode: gameMode,
@@ -375,7 +402,6 @@ export default function App() {
       });
     }
 
-    // Jika Mode Ranked, update profil lokal, misi, & kirim ke RPC Anti-Cheat Supabase
     if (gameMode !== 'zen_practice' && finalLogs.length > 0) {
       const currentProf = await getOrInitLocalProfile();
       const fastestInSession = finalLogs
@@ -397,11 +423,12 @@ export default function App() {
 
       await updateLocalQuestProgress(summary, finalLogs, difficulty);
 
-      // Kirim ke Cloud / Antrean Offline
       setLastSyncNote('Memverifikasi skor di server...');
       const syncRes = await submitRankedToCloudOrQueue(modeKey, difficulty, finalLogs);
       if (syncRes.synced) {
-        setLastSyncNote(syncRes.isNewPb ? 'Rekor Pribadi Baru tersimpan ke Top 10 Global!' : 'Skor terverifikasi di Cloud.');
+        setLastSyncNote(
+          syncRes.isNewPb ? 'Rekor Pribadi Baru tersimpan ke Top 10 Global!' : 'Skor terverifikasi di Cloud.'
+        );
       } else if (syncRes.errorMsg) {
         setLastSyncNote(`Catatan verifikasi: ${syncRes.errorMsg}`);
       } else {
@@ -509,7 +536,7 @@ export default function App() {
     setTimeout(() => inputRef.current?.focus(), 10);
   }, [gameMode, sprintTargetQ, difficulty, selectedOps, finishGame]);
 
-  // === INPUT CHANGE HANDLER (AUTO-SUBMIT BENAR, BEBAS BACKSPACE) ===
+  // === INPUT CHANGE HANDLER ===
   const handleAnswerChange = (rawVal: string) => {
     if (!currentQ || isSkipCooldown || isFinishingRef.current) return;
 
@@ -533,7 +560,7 @@ export default function App() {
     }
   };
 
-  // === SKIP BUTTON HANDLER (SELALU AKTIF = 0 POIN + COOLDOWN 0.8s) ===
+  // === SKIP BUTTON HANDLER ===
   const triggerSkipQuestion = useCallback(() => {
     if (!currentQ || isSkipCooldown || isFinishingRef.current) return;
 
@@ -556,13 +583,11 @@ export default function App() {
     }, SKIP_COOLDOWN_MS);
   }, [currentQ, isSkipCooldown, userInput, spawnNextOrFinish]);
 
-  // Cegah keyboard HP menutup saat klik tombol Lewati
   const handleSkipPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     triggerSkipQuestion();
   };
 
-  // Shortcut Spasi di PC untuk tombol Lewati
   const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === ' ') {
       e.preventDefault();
@@ -645,7 +670,6 @@ export default function App() {
     }
   };
 
-  // Cleanup timers on unmount
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
@@ -658,15 +682,35 @@ export default function App() {
   const lifetimeAcc =
     lifetimeTotalQ > 0 ? Math.round(((profile?.totalSolved ?? 0) / lifetimeTotalQ) * 1000) / 10 : 100;
 
-  // Theme classes
+  // Hitung jumlah misi yang siap diklaim (untuk titik notifikasi merah di tab Misi)
+  const claimableQuestCount = QUEST_DEFINITIONS.filter((q) => {
+    const st = questStates[q.id];
+    return (st?.progress ?? 0) >= q.target && !st?.claimedLocal;
+  }).length;
+
+  // === EXPLICIT THEME CLASSES (BEBAS BUG DARK-MODE OS TAILWIND V4) ===
   const bgMain = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#F8FAFC] text-slate-900';
   const cardCls = darkMode
-    ? 'bg-slate-900 border-slate-800'
+    ? 'bg-slate-900 border-slate-800 shadow-none'
     : 'bg-white border-slate-200/90 shadow-xs';
+  const subCardCls = darkMode
+    ? 'bg-slate-950/60 border-slate-800'
+    : 'bg-slate-50/90 border-slate-200/80';
+  const dividerCls = darkMode ? 'border-slate-800' : 'border-slate-200/80';
+  const divideListCls = darkMode ? 'divide-slate-800' : 'divide-slate-200/80';
   const mutedCls = darkMode ? 'text-slate-400' : 'text-slate-500';
   const pillInactive = darkMode
     ? 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-800'
-    : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/70';
+    : 'bg-slate-100/90 text-slate-600 border-slate-200 hover:bg-slate-200/70';
+
+  const navItems: { id: 'home' | 'quests' | 'leaderboard' | 'profile'; label: string; icon: typeof Play; badge?: number }[] = [
+    { id: 'home', label: 'Arena', icon: Play },
+    { id: 'quests', label: 'Misi', icon: Target, badge: claimableQuestCount },
+    { id: 'leaderboard', label: 'Top 10 Global', icon: Trophy },
+    { id: 'profile', label: 'Profil', icon: User },
+  ];
+
+  const userInitial = (profile?.username?.trim()?.[0] ?? 'P').toUpperCase();
 
   return (
     <div className={`min-h-screen transition-colors duration-200 ${bgMain}`}>
@@ -677,27 +721,42 @@ export default function App() {
         </div>
       )}
 
-      {/* TOP NAVIGATION BAR (Sembunyi saat bermain aktif biar lega untuk keyboard HP) */}
+      {/* TOP NAVIGATION BAR */}
       {screen !== 'playing' && screen !== 'countdown' && (
         <header
-          className={`sticky top-0 z-30 backdrop-blur-md border-b ${darkMode ? 'bg-slate-950/85 border-slate-800' : 'bg-[#F8FAFC]/85 border-slate-200/80'
+          className={`sticky top-0 z-30 backdrop-blur-md border-b ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
             }`}
         >
-          <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+          <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+            {/* Brand Left */}
             <button
               onClick={() => setScreen('home')}
-              className="flex items-center gap-2.5 text-left group cursor-pointer"
+              className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0"
             >
-              <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
                 <Zap className="w-5 h-5 fill-white" />
               </div>
               <div>
-                <div className="font-extrabold text-lg leading-none tracking-tight">MathRush</div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-lg leading-none tracking-tight text-indigo-600">
+                    MathRush
+                  </span>
+                  <span
+                    className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                      }`}
+                  >
+                    ID v2.0
+                  </span>
+                </div>
                 <div className={`text-[11px] font-medium flex items-center gap-1 mt-0.5 ${mutedCls}`}>
                   {isOnline ? (
                     <>
                       <Cloud className="w-3 h-3 text-emerald-500" />
-                      {isSyncing ? 'Menyinkronkan...' : profile?.userId ? 'Cloud Aktif' : 'Online · Tamu'}
+                      {isSyncing
+                        ? 'Menyinkronkan...'
+                        : profile?.userId
+                          ? 'Cloud Aktif'
+                          : 'Arena Hitung Cepat'}
                     </>
                   ) : (
                     <>
@@ -708,17 +767,52 @@ export default function App() {
               </div>
             </button>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Center Segmented Nav (Desktop) */}
+            <nav
+              className={`hidden md:flex items-center gap-1 p-1 rounded-2xl border ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/90 border-slate-200/80'
+                }`}
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = screen === item.id || (item.id === 'home' && screen === 'result');
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setScreen(item.id)}
+                    className={`relative px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${active
+                        ? darkMode
+                          ? 'bg-slate-800 text-indigo-400 shadow-xs'
+                          : 'bg-white text-indigo-600 shadow-xs'
+                        : darkMode
+                          ? 'text-slate-400 hover:text-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{item.label}</span>
+                    {item.badge && item.badge > 0 ? (
+                      <span className="ml-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Right Controls */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
-                onClick={() => setScreen('leaderboard')}
-                className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${screen === 'leaderboard'
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : pillInactive
+                onClick={() => setScreen('profile')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${darkMode
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
                   }`}
-                title="Top 10 Global"
               >
-                <Trophy className="w-4 h-4" />
-                <span className="hidden sm:inline">Top 10</span>
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span className="tabular-nums">Lv.{levelInfo.level}</span>
+                <span className="hidden sm:inline opacity-50">·</span>
+                <span className="hidden sm:inline max-w-[100px] truncate">{profile?.username ?? 'Tamu'}</span>
               </button>
 
               <button
@@ -736,170 +830,296 @@ export default function App() {
               >
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
-
-              <button
-                onClick={() => setScreen('profile')}
-                className={`flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl border transition cursor-pointer ${screen === 'profile'
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : cardCls
-                  }`}
-              >
-                {profile?.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt="Avatar"
-                    className="w-6 h-6 rounded-lg object-cover"
-                  />
-                ) : (
-                  <div className="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                    <User className="w-3.5 h-3.5" />
-                  </div>
-                )}
-                <span className="text-xs font-bold tabular-nums">Lv.{levelInfo.level}</span>
-              </button>
             </div>
+          </div>
+
+          {/* Mobile 4-Tab Sub-Navigation Bar */}
+          <div
+            className={`md:hidden border-t px-2 py-1.5 grid grid-cols-4 gap-1 ${darkMode ? 'border-slate-800 bg-slate-950/90' : 'border-slate-200/70 bg-white/95'
+              }`}
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = screen === item.id || (item.id === 'home' && screen === 'result');
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setScreen(item.id)}
+                  className={`relative py-1.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${active
+                      ? darkMode
+                        ? 'bg-indigo-500/20 text-indigo-300'
+                        : 'bg-indigo-50 text-indigo-600'
+                      : mutedCls
+                    }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="truncate max-w-full">{item.id === 'leaderboard' ? 'Top 10' : item.label}</span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500" />
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
         </header>
       )}
 
       {/* MAIN CONTAINER */}
-      <main className="max-w-3xl mx-auto px-4 py-6">
+      <main className="max-w-4xl mx-auto px-4 py-6">
         {/* ================= SCREEN 1: HOME LOBBY ================= */}
         {screen === 'home' && (
           <div className="space-y-5">
-            {/* Banner Login Google untuk Guest */}
-            {!profile?.userId && isOnline && (
-              <div
-                className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${cardCls}`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-5 h-5" />
+            {/* Greeting & Quick Sync Card (Style Gambar 1) */}
+            <div
+              className={`rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                {profile?.avatarUrl ? (
+                  <img
+                    src={profile.avatarUrl}
+                    alt="Avatar"
+                    className="w-12 h-12 rounded-2xl object-cover shrink-0 shadow-xs"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-extrabold text-xl flex items-center justify-center shrink-0 shadow-xs">
+                    {userInitial}
                   </div>
-                  <div>
-                    <div className="font-bold text-sm">Simpan Progres & Masuk Top 10 Global</div>
-                    <div className={`text-xs ${mutedCls}`}>
-                      Tetap bisa main offline kapan saja, lanjutkan di HP atau Laptop.
-                    </div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => void loginWithGoogle()}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition cursor-pointer"
-                >
-                  Masuk dengan Google
-                </button>
-              </div>
-            )}
-
-            {/* Mode Selector (3 Tab) */}
-            <section className={`rounded-3xl border p-4 sm:p-5 ${cardCls}`}>
-              <div className="text-xs font-bold uppercase tracking-wider mb-3 text-indigo-500">
-                1. Pilih Mode Permainan
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'ranked_timed', label: 'Mode Waktu', sub: 'Ranked · Top 10' },
-                    { id: 'ranked_sprint', label: 'Mode Sprint', sub: 'Tanpa Timer Mundur' },
-                    { id: 'zen_practice', label: 'Latihan Zen', sub: 'Bebas · 0 Poin' },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setGameMode(m.id)}
-                    className={`p-3 rounded-2xl border text-left transition cursor-pointer ${gameMode === m.id
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                      : pillInactive
-                      }`}
-                  >
-                    <div className="font-bold text-xs sm:text-sm">{m.label}</div>
-                    <div
-                      className={`text-[10px] sm:text-xs mt-0.5 ${gameMode === m.id ? 'text-indigo-100' : mutedCls
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-base sm:text-lg truncate">
+                      Halo, {profile?.username ?? 'Pemain Tamu'}!
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
                         }`}
                     >
-                      {m.sub}
-                    </div>
-                  </button>
-                ))}
+                      Lv.{levelInfo.level} // {levelInfo.rankTitle}
+                    </span>
+                  </div>
+                  <div className={`text-xs mt-1 tabular-nums ${mutedCls}`}>
+                    Total Skor Murni:{' '}
+                    <strong className={darkMode ? 'text-slate-200' : 'text-slate-800'}>
+                      {(profile?.totalPureScore ?? 0).toLocaleString('id-ID')}
+                    </strong>{' '}
+                    · Soal Terjawab:{' '}
+                    <strong className={darkMode ? 'text-slate-200' : 'text-slate-800'}>
+                      {(profile?.totalSolved ?? 0).toLocaleString('id-ID')}
+                    </strong>
+                  </div>
+                </div>
               </div>
 
-              {/* Pengaturan Durasi / Jumlah Soal */}
-              <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800">
+              {!profile?.userId ? (
+                <button
+                  onClick={() => void loginWithGoogle()}
+                  disabled={!isOnline}
+                  className={`px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 transition cursor-pointer disabled:opacity-50 ${darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
+                    }`}
+                >
+                  <Cloud className="w-4 h-4 text-indigo-500" />
+                  Simpan Progress via Google
+                </button>
+              ) : (
+                <div
+                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${darkMode
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  Tersinkronisasi Cloud
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 1: PILIH MODE PERMAINAN */}
+            <section className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
+                    1
+                  </span>
+                  <h2 className="font-extrabold text-base">Pilih Mode Permainan</h2>
+                </div>
+                <span className={`text-xs font-medium ${mutedCls}`}>
+                  {gameMode === 'zen_practice' ? 'Mode Latihan Santai' : 'Mode Kompetitif (Ranked)'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {(
+                  [
+                    {
+                      id: 'ranked_timed',
+                      label: 'Mode Waktu',
+                      desc: 'Kejar skor tertinggi sebelum waktu habis',
+                      badge: 'Ranked',
+                      isRanked: true,
+                      icon: Clock,
+                    },
+                    {
+                      id: 'ranked_sprint',
+                      label: 'Mode Sprint',
+                      desc: 'Tanpa timer mundur, adu cepat jumlah soal',
+                      badge: 'Ranked',
+                      isRanked: true,
+                      icon: Flame,
+                    },
+                    {
+                      id: 'zen_practice',
+                      label: 'Latihan Zen',
+                      desc: 'Timer bebas sesuka hati tanpa tekanan skor',
+                      badge: '0 Poin',
+                      isRanked: false,
+                      icon: Sparkles,
+                    },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  const active = gameMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => setGameMode(m.id)}
+                      className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer flex flex-col justify-between ${active
+                          ? darkMode
+                            ? 'border-indigo-500 bg-indigo-500/10'
+                            : 'border-indigo-600 bg-indigo-50/50 shadow-xs'
+                          : darkMode
+                            ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                            : 'border-slate-200/80 bg-white hover:border-slate-300'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${active
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : darkMode
+                                ? 'bg-slate-800 text-slate-300'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <span
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${m.isRanked
+                              ? darkMode
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-amber-100/90 text-amber-700'
+                              : darkMode
+                                ? 'bg-sky-500/20 text-sky-300'
+                                : 'bg-sky-100 text-sky-700'
+                            }`}
+                        >
+                          {m.badge}
+                        </span>
+                      </div>
+                      <div>
+                        <div className="font-extrabold text-sm">{m.label}</div>
+                        <div className={`text-xs mt-1 leading-snug ${mutedCls}`}>{m.desc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Pengaturan Durasi / Target Soal */}
+              <div className={`mt-5 pt-4 border-t flex flex-wrap items-center justify-between gap-3 ${dividerCls}`}>
                 {gameMode === 'ranked_timed' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`text-xs font-semibold mr-1 ${mutedCls}`}>Durasi:</span>
-                    {[15, 30, 60, 120].map((sec) => (
-                      <button
-                        key={sec}
-                        onClick={() => setTimedPresetSec(sec)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold border tabular-nums transition cursor-pointer ${timedPresetSec === sec
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : pillInactive
-                          }`}
-                      >
-                        {sec} Detik
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <span className={`text-xs font-bold ${mutedCls}`}>Durasi Waktu:</span>
+                    <div className="flex flex-wrap gap-2">
+                      {[15, 30, 60, 120].map((sec) => (
+                        <button
+                          key={sec}
+                          onClick={() => setTimedPresetSec(sec)}
+                          className={`px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums transition cursor-pointer ${timedPresetSec === sec
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : pillInactive
+                            }`}
+                        >
+                          {sec} Detik
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
 
                 {gameMode === 'ranked_sprint' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`text-xs font-semibold mr-1 ${mutedCls}`}>Target Soal:</span>
-                    {[10, 25, 50].map((q) => (
-                      <button
-                        key={q}
-                        onClick={() => setSprintTargetQ(q)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold border tabular-nums transition cursor-pointer ${sprintTargetQ === q
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : pillInactive
-                          }`}
-                      >
-                        {q} Soal
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <span className={`text-xs font-bold ${mutedCls}`}>Target Jumlah Soal:</span>
+                    <div className="flex flex-wrap gap-2">
+                      {[10, 25, 50].map((q) => (
+                        <button
+                          key={q}
+                          onClick={() => setSprintTargetQ(q)}
+                          className={`px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums transition cursor-pointer ${sprintTargetQ === q
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : pillInactive
+                            }`}
+                        >
+                          {q} Soal
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
 
                 {gameMode === 'zen_practice' && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={zenUnlimited}
-                        onChange={(e) => setZenUnlimited(e.target.checked)}
-                        className="rounded accent-indigo-600 w-4 h-4"
-                      />
-                      Tanpa Batas Waktu
-                    </label>
-                    {!zenUnlimited && (
-                      <div className="flex items-center gap-2">
-                        <span className={`text-xs font-semibold ${mutedCls}`}>Timer Bebas (detik):</span>
+                  <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                         <input
-                          type="number"
-                          min={5}
-                          max={3600}
-                          value={zenCustomSec}
-                          onChange={(e) => setZenCustomSec(Math.max(5, Number(e.target.value) || 60))}
-                          className={`w-24 px-3 py-1.5 rounded-xl border text-xs font-bold tabular-nums ${cardCls}`}
+                          type="checkbox"
+                          checked={zenUnlimited}
+                          onChange={(e) => setZenUnlimited(e.target.checked)}
+                          className="rounded accent-indigo-600 w-4 h-4"
                         />
-                      </div>
-                    )}
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                      Hanya latihan & telemetri (tidak masuk skor Ranked)
+                        Tanpa Batas Waktu
+                      </label>
+                      {!zenUnlimited && (
+                        <div className="flex items-center gap-2">
+                          <span className={`text-xs font-semibold ${mutedCls}`}>Timer Bebas (detik):</span>
+                          <input
+                            type="number"
+                            min={5}
+                            max={3600}
+                            value={zenCustomSec}
+                            onChange={(e) => setZenCustomSec(Math.max(5, Number(e.target.value) || 60))}
+                            className={`w-24 px-3 py-1.5 rounded-xl border text-xs font-extrabold tabular-nums ${cardCls}`}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className={`text-[11px] font-bold px-3 py-1 rounded-full ${darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
+                        }`}
+                    >
+                      Telemetri saja · Tidak masuk skor Ranked
                     </span>
                   </div>
                 )}
               </div>
             </section>
 
-            {/* Difficulty Bento Grid */}
-            <section className={`rounded-3xl border p-4 sm:p-5 ${cardCls}`}>
-              <div className="text-xs font-bold uppercase tracking-wider mb-3 text-indigo-500">
-                2. Tingkat Kesulitan
+            {/* SECTION 2: TINGKAT KESULITAN & BOBOT SKOR */}
+            <section className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
+                    2
+                  </span>
+                  <h2 className="font-extrabold text-base">Tingkat Kesulitan & Bobot Skor</h2>
+                </div>
+                <span className={`hidden sm:inline text-xs font-medium ${mutedCls}`}>
+                  Makin sulit & cepat, makin besar poin
+                </span>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(['easy', 'medium', 'hard', 'insane'] as Difficulty[]).map((diff) => {
                   const meta = DIFFICULTY_META[diff];
                   const active = difficulty === diff;
@@ -917,69 +1137,117 @@ export default function App() {
                           });
                         }
                       }}
-                      className={`p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${active
-                        ? `${meta.border} ${meta.activeBg}`
-                        : darkMode
-                          ? 'border-slate-800 hover:border-slate-700 bg-slate-900'
-                          : 'border-slate-200/80 hover:border-slate-300 bg-white'
+                      className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer ${active
+                          ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight}`
+                          : darkMode
+                            ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                            : 'border-slate-200/80 bg-white hover:border-slate-300'
                         }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-extrabold text-sm sm:text-base">{meta.name}</span>
-                        <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-lg ${meta.badge}`}>
-                          {meta.mult}
+                        <span className="font-extrabold text-base">{meta.name}</span>
+                        <span
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums ${darkMode ? meta.badgeDark : meta.badgeLight
+                            }`}
+                        >
+                          {meta.pillText}
                         </span>
                       </div>
-                      <div className={`text-xs mt-1 ${mutedCls}`}>{meta.desc}</div>
+                      <p className={`text-xs mt-1.5 leading-relaxed ${mutedCls}`}>{meta.desc}</p>
+                      <div className={`text-[11px] font-semibold mt-3 flex items-center gap-2 tabular-nums ${mutedCls}`}>
+                        <span>{meta.targetText}</span>
+                        <span>·</span>
+                        <span>{meta.xpText}</span>
+                      </div>
                     </button>
                   );
                 })}
               </div>
+            </section>
 
-              {/* Pilihan Operasi */}
-              <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800">
-                <div className={`text-xs font-semibold mb-2 ${mutedCls}`}>Pilihan Operasi Soal:</div>
-                <div className="flex flex-wrap gap-2">
-                  {BASIC_OPS.map((op) => (
+            {/* SECTION 3: JENIS OPERASI SOAL (KARTU TERPISAH + IKON SIMBOL) */}
+            <section className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
+                    3
+                  </span>
+                  <h2 className="font-extrabold text-base">Jenis Operasi Soal</h2>
+                </div>
+                <span className={`text-xs font-medium ${mutedCls}`}>Bisa pilih lebih dari satu</span>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                {BASIC_OPS.map((op) => {
+                  const active = selectedOps.includes(op.id);
+                  return (
                     <button
                       key={op.id}
                       onClick={() => toggleOperation(op.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${selectedOps.includes(op.id)
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : pillInactive
+                      className={`pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 transition cursor-pointer ${active
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : darkMode
+                            ? 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
                         }`}
                     >
-                      {op.label}
+                      <span
+                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${active
+                            ? 'bg-white/20 text-white'
+                            : darkMode
+                              ? 'bg-slate-800 text-slate-300'
+                              : 'bg-slate-200/80 text-slate-700'
+                          }`}
+                      >
+                        {op.id === 'mixed' ? <Sparkles className="w-3.5 h-3.5" /> : op.symbol}
+                      </span>
+                      <span>{op.label}</span>
                     </button>
-                  ))}
-                  {difficulty === 'insane' &&
-                    INSANE_OPS.map((op) => (
+                  );
+                })}
+
+                {difficulty === 'insane' &&
+                  INSANE_OPS.map((op) => {
+                    const active = selectedOps.includes(op.id);
+                    return (
                       <button
                         key={op.id}
                         onClick={() => toggleOperation(op.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${selectedOps.includes(op.id)
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : pillInactive
+                        className={`pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 transition cursor-pointer ${active
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                            : darkMode
+                              ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
+                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
                           }`}
                       >
-                        {op.label}
+                        <span
+                          className={`min-w-6 h-6 px-1 rounded-lg flex items-center justify-center text-[11px] font-extrabold ${active
+                              ? 'bg-white/20 text-white'
+                              : darkMode
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-rose-200/70 text-rose-800'
+                            }`}
+                        >
+                          {op.symbol}
+                        </span>
+                        <span>{op.label}</span>
                       </button>
-                    ))}
-                </div>
+                    );
+                  })}
               </div>
             </section>
 
-            {/* Tombol Start Utama */}
+            {/* TOMBOL START UTAMA */}
             <button
               onClick={handleStartRush}
-              className="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:translate-y-0.5 text-white font-extrabold text-lg shadow-lg shadow-indigo-600/25 border-b-4 border-indigo-800 flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:translate-y-0.5 text-white font-extrabold text-lg shadow-lg shadow-indigo-600/25 border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 transition cursor-pointer"
             >
-              <Zap className="w-5 h-5 fill-white" />
-              Mulai Rush!
+              <Play className="w-5 h-5 fill-white" />
+              Mulai Rush Sekarang!
             </button>
 
-            {/* Footer Legal Links (Wajib untuk Verifikasi Google OAuth & Play Store) */}
-            <footer className={`pt-4 pb-6 text-center text-xs space-x-4 ${mutedCls}`}>
+            {/* Footer Legal Links */}
+            <footer className={`pt-3 pb-6 text-center text-xs space-x-4 ${mutedCls}`}>
               <Link to="/privacy" className="hover:underline">
                 Kebijakan Privasi
               </Link>
@@ -999,7 +1267,7 @@ export default function App() {
             </div>
             <div
               key={String(countdownStep)}
-              className="text-7xl sm:text-8xl font-extrabold text-indigo-600 dark:text-indigo-400 animate-bounce tabular-nums"
+              className="text-7xl sm:text-8xl font-extrabold text-indigo-600 animate-bounce tabular-nums"
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {countdownStep === 'GO' ? 'MULAI!' : countdownStep}
@@ -1010,17 +1278,22 @@ export default function App() {
           </div>
         )}
 
-        {/* ================= SCREEN 3: LIVE GAMEPLAY (TOP-HALF ERGONOMICS) ================= */}
+        {/* ================= SCREEN 3: LIVE GAMEPLAY ================= */}
         {screen === 'playing' && currentQ && (
           <div className="max-w-xl mx-auto pt-1 space-y-4">
-            {/* Compact Top Telemetry Bar */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${DIFFICULTY_META[difficulty].badge}`}>
+                <span
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${darkMode ? DIFFICULTY_META[difficulty].badgeDark : DIFFICULTY_META[difficulty].badgeLight
+                    }`}
+                >
                   {DIFFICULTY_META[difficulty].name}
                 </span>
-                <span className="px-2.5 py-1 rounded-xl text-xs font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center gap-1 tabular-nums">
-                  <Flame className="w-3.5 h-3.5 fill-amber-500" /> {streak}x
+                <span
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
+                    }`}
+                >
+                  <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> {streak}x
                 </span>
               </div>
 
@@ -1034,9 +1307,11 @@ export default function App() {
                         : 'Sisa Waktu'}
                   </div>
                   <div
-                    className={`text-lg font-extrabold tabular-nums leading-none ${gameMode !== 'ranked_sprint' && !(gameMode === 'zen_practice' && zenUnlimited) && timeLeftMs <= 5000
-                      ? 'text-rose-500'
-                      : ''
+                    className={`text-lg font-extrabold tabular-nums leading-none ${gameMode !== 'ranked_sprint' &&
+                        !(gameMode === 'zen_practice' && zenUnlimited) &&
+                        timeLeftMs <= 5000
+                        ? 'text-rose-500'
+                        : ''
                       }`}
                   >
                     {gameMode === 'ranked_sprint' || (gameMode === 'zen_practice' && zenUnlimited)
@@ -1054,7 +1329,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Smooth Progress Bar */}
             <div className={`h-2 w-full rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div
                 className={`h-full transition-all duration-100 rounded-full ${gameMode === 'ranked_timed' && timeLeftMs <= 5000 ? 'bg-rose-500' : 'bg-indigo-600'
@@ -1072,23 +1346,21 @@ export default function App() {
               />
             </div>
 
-            {/* Main Question Card (Tinggi ringkas agar tidak tertutup keyboard angka HP) */}
             <div
               className={`rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${flashState === 'correct'
-                ? 'border-emerald-500 bg-emerald-500/5'
-                : flashState === 'wrong'
-                  ? 'border-rose-500 bg-rose-500/10'
-                  : darkMode
-                    ? 'border-slate-800'
-                    : 'border-slate-200'
+                  ? 'border-emerald-500 bg-emerald-500/5'
+                  : flashState === 'wrong'
+                    ? 'border-rose-500 bg-rose-500/10'
+                    : darkMode
+                      ? 'border-slate-800'
+                      : 'border-slate-200'
                 }`}
             >
-              {/* Skor Live & Log Soal Sebelumnya */}
               <div className="flex items-center justify-between text-xs mb-3">
                 <span className={`font-bold tabular-nums ${mutedCls}`}>
                   {prevLog ? (
                     prevLog.isCorrect ? (
-                      <span className="text-emerald-600 dark:text-emerald-400">
+                      <span className="text-emerald-500">
                         ✓ {prevLog.equation} = {prevLog.correctAnswer} ({(prevLog.timeTakenMs / 1000).toFixed(2)}d)
                       </span>
                     ) : (
@@ -1101,13 +1373,12 @@ export default function App() {
                   )}
                 </span>
                 {gameMode !== 'zen_practice' && (
-                  <span className="font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                  <span className="font-extrabold text-indigo-500 tabular-nums">
                     {liveScore.toLocaleString('id-ID')} pts
                   </span>
                 )}
               </div>
 
-              {/* Persamaan Besar */}
               <div
                 className="text-center text-4xl sm:text-5xl font-extrabold tracking-tight my-4 tabular-nums select-none"
                 style={{ fontFamily: 'var(--font-display)' }}
@@ -1115,16 +1386,17 @@ export default function App() {
                 {currentQ.display}
               </div>
 
-              {/* Catatan khusus pembagian desimal Insane */}
               {currentQ.isDecimal && (
                 <div className="text-center mb-3">
-                  <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                  <span
+                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
+                      }`}
+                  >
                     Bulatkan tepat 2 angka di belakang koma (contoh: 8,33)
                   </span>
                 </div>
               )}
 
-              {/* Input Native Keyboard + Tombol Skip Selalu Aktif */}
               <div className="flex items-stretch gap-2 mt-4">
                 <input
                   ref={inputRef}
@@ -1139,8 +1411,8 @@ export default function App() {
                   onKeyDown={handleInputKeyDown}
                   placeholder={isSkipCooldown ? 'Cooldown 0,8d...' : 'Ketik jawaban...'}
                   className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition ${darkMode
-                    ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
-                    : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
+                      ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
+                      : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
                     }`}
                 />
 
@@ -1149,10 +1421,10 @@ export default function App() {
                   onPointerDown={handleSkipPointerDown}
                   disabled={isSkipCooldown}
                   className={`px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 transition cursor-pointer ${isSkipCooldown
-                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
-                    : darkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-rose-500 hover:text-rose-400'
-                      : 'bg-slate-100 border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
+                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
+                      : darkMode
+                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-rose-500 hover:text-rose-400'
+                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
                     }`}
                 >
                   <SkipForward className="w-4 h-4 mb-0.5" />
@@ -1171,14 +1443,16 @@ export default function App() {
         {/* ================= SCREEN 4: RESULT & PER-QUESTION TELEMETRY ================= */}
         {screen === 'result' && lastSummary && (
           <div className="space-y-4">
-            {/* Hero Result Card */}
             <div className={`rounded-3xl border p-6 text-center ${cardCls}`}>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 mb-3">
+              <div
+                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                  }`}
+              >
                 {DIFFICULTY_META[difficulty].name} · {getCurrentModeKey().replace('_', ' ').toUpperCase()}
               </div>
               <div className={`text-xs font-bold uppercase tracking-wider ${mutedCls}`}>Skor Murni</div>
               <div
-                className="text-5xl sm:text-6xl font-extrabold text-indigo-600 dark:text-indigo-400 my-1 tabular-nums"
+                className="text-5xl sm:text-6xl font-extrabold text-indigo-600 my-1 tabular-nums"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 {lastSummary.finalPureScore.toLocaleString('id-ID')}
@@ -1192,30 +1466,32 @@ export default function App() {
 
               <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
                 {lastSummary.questXpEarned > 0 && (
-                  <span className="px-3 py-1 rounded-xl text-xs font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <span
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
+                      }`}
+                  >
                     +{lastSummary.questXpEarned} Quest XP
                   </span>
                 )}
                 <span className={`text-xs font-medium ${mutedCls}`}>{lastSyncNote}</span>
               </div>
 
-              {/* 3-Column Metrics */}
               <div className="grid grid-cols-3 gap-2.5 mt-6">
-                <div className={`p-3 rounded-2xl border ${darkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200/70'}`}>
+                <div className={`p-3 rounded-2xl border ${subCardCls}`}>
                   <Target className="w-4 h-4 mx-auto text-emerald-500 mb-1" />
                   <div className="text-lg font-extrabold tabular-nums">{lastSummary.accuracyPct}%</div>
                   <div className={`text-[11px] ${mutedCls}`}>
                     {lastSummary.correctCount} Benar · {lastSummary.wrongOrSkippedCount} Lewat
                   </div>
                 </div>
-                <div className={`p-3 rounded-2xl border ${darkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200/70'}`}>
+                <div className={`p-3 rounded-2xl border ${subCardCls}`}>
                   <Clock className="w-4 h-4 mx-auto text-blue-500 mb-1" />
                   <div className="text-lg font-extrabold tabular-nums">
                     {(lastSummary.avgTimePerQuestionMs / 1000).toFixed(2)}d
                   </div>
                   <div className={`text-[11px] ${mutedCls}`}>Rata-rata / soal</div>
                 </div>
-                <div className={`p-3 rounded-2xl border ${darkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200/70'}`}>
+                <div className={`p-3 rounded-2xl border ${subCardCls}`}>
                   <Zap className="w-4 h-4 mx-auto text-violet-500 mb-1" />
                   <div className="text-lg font-extrabold tabular-nums">
                     {(lastSummary.totalTimeMs / 1000).toFixed(1)}d
@@ -1224,7 +1500,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="grid grid-cols-2 gap-2.5 mt-6">
                 <button
                   onClick={handleStartRush}
@@ -1241,7 +1516,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Rincian Waktu Setiap Soal */}
             <div className={`rounded-3xl border p-5 ${cardCls}`}>
               <div className="font-bold text-sm mb-3 flex items-center justify-between">
                 <span>Rincian Waktu Setiap Soal ({lastLogs.length})</span>
@@ -1250,7 +1524,7 @@ export default function App() {
               {lastLogs.length === 0 ? (
                 <div className={`text-sm py-6 text-center ${mutedCls}`}>Belum ada soal yang diselesaikan.</div>
               ) : (
-                <div className="divide-y divide-slate-200/60 dark:divide-slate-800 max-h-80 overflow-y-auto pr-1">
+                <div className={`divide-y max-h-80 overflow-y-auto pr-1 ${divideListCls}`}>
                   {lastLogs.map((log, idx) => (
                     <div key={`${log.questionId}_${idx}`} className="py-2.5 flex items-center justify-between text-sm gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1272,8 +1546,12 @@ export default function App() {
                         </span>
                         <span
                           className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${log.isCorrect
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                              ? darkMode
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-emerald-100 text-emerald-700'
+                              : darkMode
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-rose-100 text-rose-700'
                             }`}
                         >
                           {log.isCorrect ? `+${log.pointsEarned}` : '0 pts'}
@@ -1287,22 +1565,122 @@ export default function App() {
           </div>
         )}
 
-        {/* ================= SCREEN 5: TOP 10 GLOBAL LEADERBOARD ================= */}
-        {screen === 'leaderboard' && (
+        {/* ================= SCREEN 5: MISI HARIAN & MINGGUAN ================= */}
+        {screen === 'quests' && profile && (
           <div className="space-y-4">
-            <div className={`rounded-3xl border p-5 ${cardCls}`}>
-              <div className="flex items-center justify-between gap-2 mb-4">
+            <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
                   <h2 className="text-xl font-extrabold flex items-center gap-2">
-                    <Trophy className="w-5 h-5 text-amber-500" /> Top 10 Global
+                    <Award className="w-5 h-5 text-indigo-500" /> Misi & Level XP
                   </h2>
                   <p className={`text-xs mt-0.5 ${mutedCls}`}>
-                    Peringkat berdasarkan Rekor Skor Murni terverifikasi server.
+                    Selesaikan misi untuk mengumpulkan Quest XP dan menaikkan Level akunmu.
                   </p>
+                </div>
+                <div
+                  className={`px-3.5 py-2 rounded-2xl border text-xs font-extrabold tabular-nums ${darkMode
+                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                      : 'bg-amber-50 border-amber-200 text-amber-700'
+                    }`}
+                >
+                  Lv.{levelInfo.level} · {profile.questXp.toLocaleString('id-ID')} XP
                 </div>
               </div>
 
-              {/* Filter Mode & Kesulitan */}
+              {profile.clockTampered && (
+                <div
+                  className={`p-3.5 rounded-2xl mb-5 text-xs font-bold flex items-center gap-2 ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
+                    }`}
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  Jam perangkat terdeteksi mundur. Klaim Misi dikunci sementara hingga waktu kembali normal.
+                </div>
+              )}
+
+              <div className="space-y-6">
+                {(['daily', 'weekly'] as const).map((qType) => (
+                  <div key={qType}>
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-extrabold text-sm">
+                        {qType === 'daily'
+                          ? 'Misi Harian (Reset 00:00 WIB)'
+                          : 'Misi Mingguan (Reset Malam Minggu 00:00 WIB)'}
+                      </h3>
+                      <span
+                        className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums ${darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
+                          }`}
+                      >
+                        Reset: {qType === 'daily' ? wibCountdowns.dailyText : wibCountdowns.weeklyText}
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {QUEST_DEFINITIONS.filter((q) => q.type === qType).map((q) => {
+                        const st = questStates[q.id];
+                        const progress = Math.min(q.target, st?.progress ?? 0);
+                        const ready = progress >= q.target && !st?.claimedLocal;
+                        const claimed = Boolean(st?.claimedLocal);
+                        return (
+                          <div key={q.id} className={`p-4 rounded-2xl border ${subCardCls}`}>
+                            <div className="flex items-center justify-between gap-3">
+                              <div>
+                                <div className="font-bold text-sm">{q.title}</div>
+                                <div className={`text-xs font-semibold mt-0.5 tabular-nums ${mutedCls}`}>
+                                  Progres: {progress.toLocaleString('id-ID')} / {q.target.toLocaleString('id-ID')} · Hadiah +{q.xpReward} XP
+                                </div>
+                              </div>
+                              {claimed ? (
+                                <span
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
+                                    }`}
+                                >
+                                  Selesai ✓
+                                </span>
+                              ) : ready ? (
+                                <button
+                                  onClick={() => void handleClaimQuest(q.id, q.type, q.xpReward)}
+                                  disabled={profile.clockTampered}
+                                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
+                                >
+                                  Klaim +{q.xpReward} XP
+                                </button>
+                              ) : (
+                                <ChevronRight className={`w-4 h-4 shrink-0 ${mutedCls}`} />
+                              )}
+                            </div>
+                            <div
+                              className={`h-2 w-full rounded-full mt-3 overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'
+                                }`}
+                            >
+                              <div
+                                className={`h-full rounded-full transition-all ${claimed ? 'bg-emerald-500' : 'bg-indigo-600'}`}
+                                style={{ width: `${Math.min(100, (progress / q.target) * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= SCREEN 6: TOP 10 GLOBAL LEADERBOARD ================= */}
+        {screen === 'leaderboard' && (
+          <div className="space-y-4">
+            <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+              <div className="mb-4">
+                <h2 className="text-xl font-extrabold flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-amber-500" /> Top 10 Global
+                </h2>
+                <p className={`text-xs mt-0.5 ${mutedCls}`}>
+                  Peringkat berdasarkan Rekor Skor Murni terverifikasi server (tanpa poin misi).
+                </p>
+              </div>
+
               <div className="space-y-2.5 mb-5">
                 <div className="flex flex-wrap gap-1.5">
                   {LEADERBOARD_MODES.map((m) => (
@@ -1321,7 +1699,11 @@ export default function App() {
                     <button
                       key={d}
                       onClick={() => setLbDifficulty(d)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${lbDifficulty === d ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : pillInactive
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${lbDifficulty === d
+                          ? darkMode
+                            ? 'bg-white text-slate-900 border-white'
+                            : 'bg-slate-900 text-white border-slate-900'
+                          : pillInactive
                         }`}
                     >
                       {DIFFICULTY_META[d].name}
@@ -1342,24 +1724,24 @@ export default function App() {
                   Belum ada rekor di kategori ini. Jadilah peringkat #1 sekarang!
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200/60 dark:divide-slate-800">
+                <div className={`divide-y ${divideListCls}`}>
                   {lbEntries.map((row) => {
-                    const isMe = profile?.userId && row.user_id === profile.userId;
+                    const isMe = Boolean(profile?.userId && row.user_id === profile.userId);
                     return (
                       <div
                         key={`${row.user_id}_${row.global_rank}`}
-                        className={`py-3 px-2 flex items-center justify-between gap-3 rounded-xl ${isMe ? 'bg-indigo-500/10' : ''
+                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl ${isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
                           }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={`w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${row.global_rank === 1
-                              ? 'bg-amber-400 text-slate-950'
-                              : row.global_rank === 2
-                                ? 'bg-slate-300 text-slate-900'
-                                : row.global_rank === 3
-                                  ? 'bg-amber-700 text-white'
-                                  : pillInactive
+                                ? 'bg-amber-400 text-slate-950'
+                                : row.global_rank === 2
+                                  ? 'bg-slate-300 text-slate-900'
+                                  : row.global_rank === 3
+                                    ? 'bg-amber-700 text-white'
+                                    : pillInactive
                               }`}
                           >
                             #{row.global_rank}
@@ -1374,7 +1756,10 @@ export default function App() {
                           <div className="min-w-0">
                             <div className="font-bold text-sm truncate flex items-center gap-1.5">
                               {row.username}
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                                  }`}
+                              >
                                 Lv.{row.user_level}
                               </span>
                             </div>
@@ -1383,7 +1768,7 @@ export default function App() {
                             </div>
                           </div>
                         </div>
-                        <div className="font-extrabold text-base text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">
+                        <div className="font-extrabold text-base text-indigo-600 tabular-nums shrink-0">
                           {row.best_pure_score.toLocaleString('id-ID')}
                         </div>
                       </div>
@@ -1395,23 +1780,22 @@ export default function App() {
           </div>
         )}
 
-        {/* ================= SCREEN 6: USER PROFILE, QUESTS & SETTINGS ================= */}
+        {/* ================= SCREEN 7: USER PROFILE, HISTORY & SETTINGS ================= */}
         {screen === 'profile' && profile && (
           <div className="space-y-4">
-            {/* Profile Header Card */}
-            <div className={`rounded-3xl border p-5 ${cardCls}`}>
+            <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
                   {profile.avatarUrl ? (
                     <img src={profile.avatarUrl} alt="Avatar" className="w-14 h-14 rounded-2xl object-cover shrink-0" />
                   ) : (
-                    <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                      <User className="w-7 h-7" />
+                    <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white font-extrabold text-2xl flex items-center justify-center shrink-0">
+                      {userInitial}
                     </div>
                   )}
                   <div className="min-w-0">
                     <div className="font-extrabold text-lg truncate">{profile.username}</div>
-                    <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                    <div className="text-xs font-bold text-indigo-500">
                       Lv.{levelInfo.level} · {levelInfo.rankTitle}
                     </div>
                     <p className={`text-xs mt-1 line-clamp-2 ${mutedCls}`}>{profile.bio}</p>
@@ -1427,7 +1811,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Quest XP Bar */}
               <div className="mt-4">
                 <div className="flex justify-between text-xs font-bold mb-1 tabular-nums">
                   <span>Quest XP: {profile.questXp.toLocaleString('id-ID')}</span>
@@ -1443,8 +1826,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Lifetime Stats Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5">
                 {[
                   { label: 'Total Skor', val: profile.totalPureScore.toLocaleString('id-ID') },
                   { label: 'Total Game', val: String(profile.gamesPlayed) },
@@ -1454,11 +1836,7 @@ export default function App() {
                     val: profile.fastestAnswerMs ? `${(profile.fastestAnswerMs / 1000).toFixed(2)}d` : '—',
                   },
                 ].map((st) => (
-                  <div
-                    key={st.label}
-                    className={`p-3 rounded-2xl border text-center ${darkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200/70'
-                      }`}
-                  >
+                  <div key={st.label} className={`p-3 rounded-2xl border text-center ${subCardCls}`}>
                     <div className="text-base font-extrabold tabular-nums">{st.val}</div>
                     <div className={`text-[11px] ${mutedCls}`}>{st.label}</div>
                   </div>
@@ -1466,13 +1844,11 @@ export default function App() {
               </div>
             </div>
 
-            {/* Sub-Tabs: Misi | Riwayat 30 Game | Pengaturan */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'quests', label: 'Misi (XP)', icon: Award },
-                  { id: 'history', label: 'Riwayat (30)', icon: History },
-                  { id: 'settings', label: 'Pengaturan', icon: Settings },
+                  { id: 'history', label: 'Riwayat (30 Game)', icon: History },
+                  { id: 'settings', label: 'Pengaturan & Privasi', icon: Settings },
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -1489,84 +1865,13 @@ export default function App() {
               })}
             </div>
 
-            {/* TAB 1: DAILY & WEEKLY QUESTS */}
-            {profileTab === 'quests' && (
-              <div className={`rounded-3xl border p-5 space-y-4 ${cardCls}`}>
-                {profile.clockTampered && (
-                  <div className="p-3 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    Jam perangkat terdeteksi mundur. Klaim Misi dikunci sementara hingga waktu kembali normal.
-                  </div>
-                )}
-
-                {(['daily', 'weekly'] as const).map((qType) => (
-                  <div key={qType}>
-                    <div className="flex items-center justify-between mb-2.5">
-                      <h3 className="font-extrabold text-sm">
-                        {qType === 'daily' ? 'Misi Harian (Reset 00:00 WIB)' : 'Misi Mingguan (Reset Malam Minggu 00:00 WIB)'}
-                      </h3>
-                      <span className={`text-xs font-bold tabular-nums ${mutedCls}`}>
-                        Sisa: {qType === 'daily' ? wibCountdowns.dailyText : wibCountdowns.weeklyText}
-                      </span>
-                    </div>
-                    <div className="space-y-2.5">
-                      {QUEST_DEFINITIONS.filter((q) => q.type === qType).map((q) => {
-                        const st = questStates[q.id];
-                        const progress = Math.min(q.target, st?.progress ?? 0);
-                        const ready = progress >= q.target && !st?.claimedLocal;
-                        const claimed = Boolean(st?.claimedLocal);
-                        return (
-                          <div
-                            key={q.id}
-                            className={`p-3.5 rounded-2xl border ${darkMode ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50 border-slate-200/70'
-                              }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div>
-                                <div className="font-bold text-xs sm:text-sm">{q.title}</div>
-                                <div className={`text-[11px] font-semibold mt-0.5 tabular-nums ${mutedCls}`}>
-                                  Progres: {progress.toLocaleString('id-ID')} / {q.target.toLocaleString('id-ID')} · Hadiah +{q.xpReward} XP
-                                </div>
-                              </div>
-                              {claimed ? (
-                                <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
-                                  Selesai ✓
-                                </span>
-                              ) : ready ? (
-                                <button
-                                  onClick={() => void handleClaimQuest(q.id, q.type, q.xpReward)}
-                                  disabled={profile.clockTampered}
-                                  className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shrink-0 cursor-pointer disabled:opacity-50"
-                                >
-                                  Klaim +{q.xpReward} XP
-                                </button>
-                              ) : (
-                                <ChevronRight className={`w-4 h-4 shrink-0 ${mutedCls}`} />
-                              )}
-                            </div>
-                            <div className={`h-1.5 w-full rounded-full mt-2.5 overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                              <div
-                                className={`h-full rounded-full ${claimed ? 'bg-emerald-500' : 'bg-indigo-600'}`}
-                                style={{ width: `${Math.min(100, (progress / q.target) * 100)}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* TAB 2: ROLLING 30 LOCAL HISTORY */}
             {profileTab === 'history' && (
               <div className={`rounded-3xl border p-5 ${cardCls}`}>
                 <h3 className="font-extrabold text-sm mb-3">30 Permainan Terakhir (Memori Lokal)</h3>
                 {recentSessions.length === 0 ? (
                   <div className={`text-sm py-8 text-center ${mutedCls}`}>Belum ada riwayat permainan.</div>
                 ) : (
-                  <div className="divide-y divide-slate-200/60 dark:divide-slate-800">
+                  <div className={`divide-y ${divideListCls}`}>
                     {recentSessions.map((s) => (
                       <div key={s.id} className="py-3 flex items-center justify-between gap-2 text-xs sm:text-sm">
                         <div>
@@ -1578,7 +1883,7 @@ export default function App() {
                           </div>
                         </div>
                         <div className="text-right tabular-nums">
-                          <div className="font-extrabold text-indigo-600 dark:text-indigo-400">
+                          <div className="font-extrabold text-indigo-500">
                             {s.mode === 'zen_practice' ? 'ZEN' : `${s.pureScore.toLocaleString('id-ID')} pts`}
                           </div>
                           <div className={`text-[10px] ${mutedCls}`}>
@@ -1592,13 +1897,14 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB 3: PENGATURAN PROFIL, PRIVASI & HAPUS AKUN */}
             {profileTab === 'settings' && (
               <div className={`rounded-3xl border p-5 space-y-5 ${cardCls}`}>
                 <div className="space-y-3">
                   <h3 className="font-extrabold text-sm">Edit Nama & Bio (Otomatis Terfilter)</h3>
                   <div>
-                    <label className={`block text-xs font-semibold mb-1 ${mutedCls}`}>Nama Tampilan (3–20 karakter)</label>
+                    <label className={`block text-xs font-semibold mb-1 ${mutedCls}`}>
+                      Nama Tampilan (3–20 karakter)
+                    </label>
                     <input
                       type="text"
                       maxLength={20}
@@ -1608,7 +1914,9 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className={`block text-xs font-semibold mb-1 ${mutedCls}`}>Bio Singkat (maks. 100 karakter)</label>
+                    <label className={`block text-xs font-semibold mb-1 ${mutedCls}`}>
+                      Bio Singkat (maks. 100 karakter)
+                    </label>
                     <textarea
                       rows={2}
                       maxLength={100}
@@ -1626,7 +1934,7 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                <div className={`pt-4 border-t space-y-2.5 ${dividerCls}`}>
                   <h3 className="font-extrabold text-sm">Akun & Privasi Data</h3>
                   <div className="flex flex-wrap gap-2">
                     {profile.userId && (
@@ -1640,7 +1948,10 @@ export default function App() {
 
                     <button
                       onClick={() => void handleResetLocal()}
-                      className="px-4 py-2.5 rounded-xl text-xs font-bold border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center gap-1.5 cursor-pointer"
+                      className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                          : 'border-amber-300 bg-amber-50 text-amber-700'
+                        }`}
                     >
                       <RotateCcw className="w-4 h-4" /> Reset Data Lokal
                     </button>
@@ -1648,7 +1959,10 @@ export default function App() {
                     {profile.userId && (
                       <button
                         onClick={() => void handleDeleteAccount()}
-                        className="px-4 py-2.5 rounded-xl text-xs font-bold border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer"
+                        className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
+                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                            : 'border-rose-300 bg-rose-50 text-rose-700'
+                          }`}
                       >
                         <Trash2 className="w-4 h-4" /> Hapus Akun & Data Cloud
                       </button>
