@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type PointerEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { UserAvatar } from './components/UserAvatar';
 import {
   Zap,
   Play,
@@ -21,15 +20,17 @@ import {
   CloudOff,
   LogOut,
   Trash2,
-  Award,
-  AlertTriangle,
   History,
   Settings,
-  ChevronRight,
   Sparkles,
+  BookOpen,
+  Swords,
+  Copy,
+  Share2,
 } from 'lucide-react';
 import {
   createMathQuestion,
+  createSeededQuestionSet,
   checkAutoSubmit,
   handleSkipAsWrong,
   summarizeGameSession,
@@ -38,11 +39,17 @@ import {
   SKIP_COOLDOWN_MS,
   type Difficulty,
   type Operation,
+  type ConcreteOperation,
   type GameMode,
   type MathQuestion,
   type QuestionLog,
   type SessionSummary,
 } from './engine/mathrushEngine';
+import {
+  buildChallengeShareUrl,
+  decodeChallengeCode,
+  type FriendChallengePayload,
+} from './engine/seededRng';
 import { soundFX } from './engine/mathrushAudio';
 import { validateProfileInput } from './engine/profanityFilter';
 import {
@@ -70,8 +77,30 @@ import {
   type LeaderboardEntry,
 } from './services/syncService';
 import { supabase } from './lib/supabase';
+import type { MathTrick } from './data/trickLibrary';
+import { UserAvatar } from './components/UserAvatar';
+import { WelcomeGate } from './components/WelcomeGate';
+import { LearnView } from './components/LearnView';
+import { ChallengesView } from './components/ChallengesView';
 
-type ScreenView = 'home' | 'countdown' | 'playing' | 'result' | 'quests' | 'leaderboard' | 'profile';
+type ScreenView =
+  | 'home'
+  | 'countdown'
+  | 'playing'
+  | 'result'
+  | 'learn'
+  | 'challenges'
+  | 'leaderboard'
+  | 'profile';
+
+interface ActiveDuelConfig {
+  role: 'creator' | 'challenger';
+  seed: number;
+  difficulty: Difficulty;
+  count: number;
+  ops: Operation[];
+  opponent?: FriendChallengePayload;
+}
 
 const DIFFICULTY_META: Record<
   Difficulty,
@@ -164,8 +193,15 @@ const LEADERBOARD_MODES = [
   { key: 'sprint_50q', label: 'Sprint 50' },
 ];
 
+const PENDING_CHALLENGE_KEY = 'mr_pending_challenge';
+const TRICK_DRILL_COUNT = 5;
+
 export default function App() {
-  // === UI & SYSTEM STATE ===
+  // === ONBOARDING & SYSTEM STATE ===
+  const [isInitReady, setIsInitReady] = useState<boolean>(false);
+  const [hasOnboarded, setHasOnboarded] = useState<boolean>(
+    () => localStorage.getItem('mr_onboarded') === '1'
+  );
   const [screen, setScreen] = useState<ScreenView>('home');
   const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem('mr_dark') === '1');
   const [muted, setMuted] = useState<boolean>(() => localStorage.getItem('mr_muted') === '1');
@@ -178,6 +214,12 @@ export default function App() {
   const [questStates, setQuestStates] = useState<Record<string, LocalQuestState>>({});
   const [recentSessions, setRecentSessions] = useState<LocalSessionRecord[]>([]);
   const [wibCountdowns, setWibCountdowns] = useState(() => getWibCountdowns());
+
+  // === SPECIAL MODES: TRICK DRILL & FRIEND CHALLENGE ===
+  const [pendingChallenge, setPendingChallenge] = useState<FriendChallengePayload | null>(null);
+  const [activeTrick, setActiveTrick] = useState<MathTrick | null>(null);
+  const [activeDuel, setActiveDuel] = useState<ActiveDuelConfig | null>(null);
+  const [generatedShareUrl, setGeneratedShareUrl] = useState<string | null>(null);
 
   // === LOBBY CONFIGURATION ===
   const [gameMode, setGameMode] = useState<GameMode>('ranked_timed');
@@ -230,9 +272,60 @@ export default function App() {
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Ref untuk konfigurasi sesi yang sedang aktif (mengatasi async state pada countdown)
+  const sessionRunRef = useRef<{
+    mode: GameMode;
+    difficulty: Difficulty;
+    ops: Operation[];
+    trick: MathTrick | null;
+    duel: ActiveDuelConfig | null;
+    seededQueue: MathQuestion[];
+    targetCount: number;
+  }>({
+    mode: 'ranked_timed',
+    difficulty: 'easy',
+    ops: ['mixed'],
+    trick: null,
+    duel: null,
+    seededQueue: [],
+    targetCount: 0,
+  });
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3200);
+  }, []);
+
+  // === BACA LINK TANTANGAN TEMAN (?c=...) & AMANKAN LINTAS REDIRECT OAUTH ===
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlCode = params.get('c');
+
+    if (urlCode) {
+      const decoded = decodeChallengeCode(urlCode);
+      if (decoded) {
+        sessionStorage.setItem(PENDING_CHALLENGE_KEY, urlCode);
+        setPendingChallenge(decoded);
+        if (localStorage.getItem('mr_onboarded') === '1') {
+          setScreen('challenges');
+        }
+      }
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    const storedCode = sessionStorage.getItem(PENDING_CHALLENGE_KEY);
+    if (storedCode) {
+      const decoded = decodeChallengeCode(storedCode);
+      if (decoded) {
+        setPendingChallenge(decoded);
+        if (localStorage.getItem('mr_onboarded') === '1') {
+          setScreen('challenges');
+        }
+      } else {
+        sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
+      }
+    }
   }, []);
 
   // === ANIMASI COUNT-UP SKOR DI HALAMAN HASIL ===
@@ -250,7 +343,6 @@ export default function App() {
 
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / duration);
-      // Ease-out cubic agar berhenti lembut di angka akhir
       const eased = 1 - Math.pow(1 - progress, 3);
       setDisplayFinalScore(Math.round(target * eased));
       if (progress < 1) {
@@ -268,6 +360,11 @@ export default function App() {
     setProfile(p);
     setEditUsername(p.username);
     setEditBio(p.bio);
+
+    if (p.userId) {
+      localStorage.setItem('mr_onboarded', '1');
+      setHasOnboarded(true);
+    }
 
     const dailyKey = getWibDailyKey();
     const weeklyKey = getWibWeeklyKey();
@@ -292,15 +389,23 @@ export default function App() {
 
   useEffect(() => {
     const runInit = async () => {
-      await refreshLocalData();
-      if (navigator.onLine) {
-        setIsSyncing(true);
-        try {
-          await syncWithSupabase();
-          await refreshLocalData();
-        } finally {
-          setIsSyncing(false);
+      try {
+        await refreshLocalData();
+        if (navigator.onLine) {
+          setIsSyncing(true);
+          try {
+            const synced = await syncWithSupabase();
+            if (synced.userId) {
+              localStorage.setItem('mr_onboarded', '1');
+              setHasOnboarded(true);
+            }
+            await refreshLocalData();
+          } finally {
+            setIsSyncing(false);
+          }
         }
+      } finally {
+        setIsInitReady(true);
       }
     };
     void runInit();
@@ -323,14 +428,22 @@ export default function App() {
 
     const authSub = supabase?.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-        // Wajib dibungkus setTimeout(..., 0) agar tidak kena auth-lock deadlock Supabase v2
         setTimeout(() => {
           void (async () => {
             setIsSyncing(true);
             try {
-              await syncWithSupabase();
+              const synced = await syncWithSupabase();
+              if (synced.userId) {
+                localStorage.setItem('mr_onboarded', '1');
+                setHasOnboarded(true);
+              }
               await refreshLocalData();
-              if (event === 'SIGNED_IN') showToast('Berhasil masuk dengan akun Google!');
+              if (event === 'SIGNED_IN') {
+                showToast('Berhasil masuk dengan akun Google!');
+                if (sessionStorage.getItem(PENDING_CHALLENGE_KEY)) {
+                  setScreen('challenges');
+                }
+              }
             } finally {
               setIsSyncing(false);
             }
@@ -365,11 +478,16 @@ export default function App() {
   }, [screen, lbModeKey, lbDifficulty, isOnline]);
 
   // === HELPER MODE KEY ===
-  const getCurrentModeKey = useCallback((): string => {
-    if (gameMode === 'ranked_timed') return `timed_${timedPresetSec}s`;
-    if (gameMode === 'ranked_sprint') return `sprint_${sprintTargetQ}q`;
-    return zenUnlimited ? 'zen_unlimited' : `zen_${zenCustomSec}s`;
-  }, [gameMode, timedPresetSec, sprintTargetQ, zenCustomSec, zenUnlimited]);
+  const getRunModeKey = useCallback(
+    (mode: GameMode, trick: MathTrick | null, duel: ActiveDuelConfig | null): string => {
+      if (mode === 'trick_drill') return `trick_${trick?.id ?? 'drill'}`;
+      if (mode === 'friend_challenge') return `duel_${duel?.count ?? 10}q`;
+      if (mode === 'ranked_timed') return `timed_${timedPresetSec}s`;
+      if (mode === 'ranked_sprint') return `sprint_${sprintTargetQ}q`;
+      return zenUnlimited ? 'zen_unlimited' : `zen_${zenCustomSec}s`;
+    },
+    [timedPresetSec, sprintTargetQ, zenCustomSec, zenUnlimited]
+  );
 
   // === UPDATE QUEST PROGRESS LOKAL ===
   const updateLocalQuestProgress = useCallback(
@@ -415,19 +533,22 @@ export default function App() {
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
 
+    const run = sessionRunRef.current;
     const finalLogs = [...logsRef.current];
-    const summary = summarizeGameSession(finalLogs, difficulty, gameMode);
-    const modeKey = getCurrentModeKey();
+    const summary = summarizeGameSession(finalLogs, run.difficulty, run.mode);
+    const modeKey = getRunModeKey(run.mode, run.trick, run.duel);
 
     setLastLogs(finalLogs);
     setLastSummary(summary);
+    setGeneratedShareUrl(null);
     setScreen('result');
 
+    // Simpan ke Rolling 30 Riwayat Lokal (supaya AI Coach makin cerdas)
     if (finalLogs.length > 0) {
       await saveLocalSessionRolling30({
-        mode: gameMode,
+        mode: run.mode,
         modeKey,
-        difficulty,
+        difficulty: run.difficulty,
         pureScore: summary.finalPureScore,
         xpEarned: summary.questXpEarned,
         accuracyPct: summary.accuracyPct,
@@ -438,11 +559,45 @@ export default function App() {
       });
     }
 
-    if (gameMode !== 'zen_practice' && finalLogs.length > 0) {
+    // 1. Mode Latihan Trik
+    if (run.mode === 'trick_drill') {
+      setLastSyncNote(`Latihan Trik "${run.trick?.title ?? ''}" selesai — data dicatat AI Coach.`);
+      await refreshLocalData();
+      return;
+    }
+
+    // 2. Mode Adu Link Teman (Anti-Cheat: tidak dikirim ke Top 10 Global)
+    if (run.mode === 'friend_challenge' && run.duel) {
+      const currentProf = await getOrInitLocalProfile();
+      if (run.duel.role === 'creator') {
+        const shareUrl = buildChallengeShareUrl({
+          seed: run.duel.seed,
+          difficulty: run.duel.difficulty,
+          count: run.duel.count,
+          ops: run.duel.ops,
+          creatorName: currentProf.username,
+          creatorScore: summary.finalPureScore,
+          creatorAccuracy: summary.accuracyPct,
+          creatorAvgMs: summary.avgTimePerQuestionMs,
+        });
+        setGeneratedShareUrl(shareUrl);
+        setLastSyncNote('Link Tantangan siap dibagikan ke temanmu!');
+      } else {
+        setLastSyncNote('Duel Soal Kembar selesai! (Khusus adu teman, tidak masuk Top 10 Global)');
+      }
+      await refreshLocalData();
+      return;
+    }
+
+    // 3. Mode Ranked (Timed / Sprint) -> Update Profil, Misi, & Kirim RPC Anti-Cheat
+    if ((run.mode === 'ranked_timed' || run.mode === 'ranked_sprint') && finalLogs.length > 0) {
       const currentProf = await getOrInitLocalProfile();
       const fastestInSession = finalLogs
         .filter((l) => l.isCorrect)
-        .reduce<number | null>((min, l) => (min === null || l.timeTakenMs < min ? l.timeTakenMs : min), null);
+        .reduce<number | null>(
+          (min, l) => (min === null || l.timeTakenMs < min ? l.timeTakenMs : min),
+          null
+        );
 
       await localDb.profiles.put({
         ...currentProf,
@@ -457,10 +612,10 @@ export default function App() {
             : fastestInSession ?? currentProf.fastestAnswerMs,
       });
 
-      await updateLocalQuestProgress(summary, finalLogs, difficulty);
+      await updateLocalQuestProgress(summary, finalLogs, run.difficulty);
 
       setLastSyncNote('Memverifikasi skor di server...');
-      const syncRes = await submitRankedToCloudOrQueue(modeKey, difficulty, finalLogs);
+      const syncRes = await submitRankedToCloudOrQueue(modeKey, run.difficulty, finalLogs);
       if (syncRes.synced) {
         setLastSyncNote(
           syncRes.isNewPb ? 'Rekor Pribadi Baru tersimpan ke Top 10 Global!' : 'Skor terverifikasi di Cloud.'
@@ -475,14 +630,29 @@ export default function App() {
         );
       }
       await refreshLocalData();
-    } else if (gameMode === 'zen_practice') {
-      setLastSyncNote('Mode Latihan Zen — Telemetri dicatat tanpa poin Ranked.');
+    } else {
+      setLastSyncNote('Mode Latihan Zen — Telemetri dicatat untuk AI Coach tanpa poin Ranked.');
       await refreshLocalData();
     }
-  }, [difficulty, gameMode, getCurrentModeKey, refreshLocalData, updateLocalQuestProgress]);
+  }, [getRunModeKey, refreshLocalData, updateLocalQuestProgress]);
+
+  // === HELPER AMBIL SOAL BERIKUTNYA SESUAI MODE ===
+  const generateQuestionForIndex = useCallback((index: number): MathQuestion => {
+    const run = sessionRunRef.current;
+    if (run.mode === 'trick_drill' && run.trick) {
+      const q = run.trick.generateQuestion();
+      return { ...q, createdAt: performance.now() };
+    }
+    if (run.mode === 'friend_challenge' && run.seededQueue[index]) {
+      // Reset createdAt tepat saat soal tampil agar waktu per soal presisi
+      return { ...run.seededQueue[index], createdAt: performance.now() };
+    }
+    return createMathQuestion(run.difficulty, run.ops);
+  }, []);
 
   // === START LIVE GAME AFTER COUNTDOWN ===
   const beginLiveSession = useCallback(() => {
+    const run = sessionRunRef.current;
     isFinishingRef.current = false;
     logsRef.current = [];
     streakRef.current = 0;
@@ -497,17 +667,17 @@ export default function App() {
     setFlashState('none');
     setFloatingPts(null);
 
-    const firstQ = createMathQuestion(difficulty, selectedOps);
+    const firstQ = generateQuestionForIndex(0);
     setCurrentQ(firstQ);
     setScreen('playing');
 
     const startTime = performance.now();
     const totalDurationMs =
-      gameMode === 'ranked_timed'
+      run.mode === 'ranked_timed'
         ? timedPresetSec * 1000
-        : gameMode === 'zen_practice' && !zenUnlimited
-          ? Math.max(5, zenCustomSec) * 1000
-          : 0;
+        : run.mode === 'zen_practice' && !zenUnlimited
+        ? Math.max(5, zenCustomSec) * 1000
+        : 0;
 
     setTimeLeftMs(totalDurationMs);
     setElapsedMs(0);
@@ -533,10 +703,10 @@ export default function App() {
     }, 50);
 
     setTimeout(() => inputRef.current?.focus(), 60);
-  }, [difficulty, selectedOps, gameMode, timedPresetSec, zenCustomSec, zenUnlimited, finishGame]);
+  }, [generateQuestionForIndex, timedPresetSec, zenCustomSec, zenUnlimited, finishGame]);
 
-  // === START BUTTON -> COUNTDOWN 3-2-1-MULAI ===
-  const handleStartRush = () => {
+  // === LAUNCH COUNTDOWN (SHARED UNTUK ARENA, TRIK, & DUEL) ===
+  const launchWithCountdown = useCallback(() => {
     setScreen('countdown');
     setCountdownStep(3);
     soundFX.playCountdownBeep(3);
@@ -559,19 +729,141 @@ export default function App() {
     setTimeout(() => {
       beginLiveSession();
     }, 2400);
+  }, [beginLiveSession]);
+
+  // === START FROM LOBBY ARENA ===
+  const handleStartArena = () => {
+    const modeToRun: GameMode =
+      gameMode === 'trick_drill' || gameMode === 'friend_challenge' ? 'ranked_timed' : gameMode;
+    setActiveTrick(null);
+    setActiveDuel(null);
+    sessionRunRef.current = {
+      mode: modeToRun,
+      difficulty,
+      ops: selectedOps,
+      trick: null,
+      duel: null,
+      seededQueue: [],
+      targetCount: modeToRun === 'ranked_sprint' ? sprintTargetQ : 0,
+    };
+    launchWithCountdown();
+  };
+
+  // === START 5-SOAL LATIHAN TRIK ===
+  const handleStartTrickDrill = (trick: MathTrick) => {
+    const diffMap: Record<MathTrick['category'], Difficulty> = {
+      dasar: 'easy',
+      menengah: 'medium',
+      lanjutan: 'hard',
+      insane: 'insane',
+    };
+    const trickDiff = diffMap[trick.category];
+    setActiveTrick(trick);
+    setActiveDuel(null);
+    sessionRunRef.current = {
+      mode: 'trick_drill',
+      difficulty: trickDiff,
+      ops: trick.relatedOps,
+      trick,
+      duel: null,
+      seededQueue: [],
+      targetCount: TRICK_DRILL_COUNT,
+    };
+    launchWithCountdown();
+  };
+
+  // === START BUAT DUEL LINK TEMAN ===
+  const handleCreateFriendDuel = (duelDiff: Difficulty, count: number) => {
+    const seed = Math.floor(Math.random() * 2147483640) + 1;
+    const ops: Operation[] = ['mixed'];
+    const queue = createSeededQuestionSet(seed, duelDiff, ops, count);
+    const duelCfg: ActiveDuelConfig = {
+      role: 'creator',
+      seed,
+      difficulty: duelDiff,
+      count,
+      ops,
+    };
+    setActiveTrick(null);
+    setActiveDuel(duelCfg);
+    sessionRunRef.current = {
+      mode: 'friend_challenge',
+      difficulty: duelDiff,
+      ops,
+      trick: null,
+      duel: duelCfg,
+      seededQueue: queue,
+      targetCount: count,
+    };
+    launchWithCountdown();
+  };
+
+  // === START TERIMA DUEL LINK TEMAN ===
+  const handleAcceptFriendDuel = (payload: FriendChallengePayload) => {
+    sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
+    setPendingChallenge(null);
+    const queue = createSeededQuestionSet(payload.seed, payload.difficulty, payload.ops, payload.count);
+    const duelCfg: ActiveDuelConfig = {
+      role: 'challenger',
+      seed: payload.seed,
+      difficulty: payload.difficulty,
+      count: payload.count,
+      ops: payload.ops,
+      opponent: payload,
+    };
+    setActiveTrick(null);
+    setActiveDuel(duelCfg);
+    sessionRunRef.current = {
+      mode: 'friend_challenge',
+      difficulty: payload.difficulty,
+      ops: payload.ops,
+      trick: null,
+      duel: duelCfg,
+      seededQueue: queue,
+      targetCount: payload.count,
+    };
+    launchWithCountdown();
+  };
+
+  // === AI COACH PINTASAN LATIH OPERASI TERLEMAH ===
+  const handlePracticeWeakOp = (op: ConcreteOperation) => {
+    const isInsaneOnly = ['pow', 'sqrt', 'pct', 'mod', 'div_dec'].includes(op);
+    setGameMode('zen_practice');
+    setZenUnlimited(false);
+    setZenCustomSec(60);
+    if (isInsaneOnly) setDifficulty('insane');
+    setSelectedOps([op]);
+    setScreen('home');
+    showToast('Mode Zen sudah disiapkan khusus untuk operasi terlemahmu!');
+  };
+
+  // === MAIN LAGI DI HALAMAN HASIL ===
+  const handleReplayLastSession = () => {
+    const run = sessionRunRef.current;
+    if (run.mode === 'trick_drill' && run.trick) {
+      handleStartTrickDrill(run.trick);
+      return;
+    }
+    if (run.mode === 'friend_challenge' && run.duel) {
+      handleCreateFriendDuel(run.duel.difficulty, run.duel.count);
+      return;
+    }
+    handleStartArena();
   };
 
   // === NEXT QUESTION HELPER ===
   const spawnNextOrFinish = useCallback(() => {
-    if (gameMode === 'ranked_sprint' && logsRef.current.length >= sprintTargetQ) {
+    const run = sessionRunRef.current;
+    const nextIdx = logsRef.current.length;
+    if (run.targetCount > 0 && nextIdx >= run.targetCount) {
       void finishGame();
       return;
     }
-    const nextQ = createMathQuestion(difficulty, selectedOps);
+    const nextQ = generateQuestionForIndex(nextIdx);
     setCurrentQ(nextQ);
     setUserInput('');
     setTimeout(() => inputRef.current?.focus(), 10);
-  }, [gameMode, sprintTargetQ, difficulty, selectedOps, finishGame]);
+  }, [finishGame, generateQuestionForIndex]);
 
   // === INPUT CHANGE HANDLER ===
   const handleAnswerChange = (rawVal: string) => {
@@ -580,7 +872,8 @@ export default function App() {
     const cleaned = normalizeUserInput(rawVal);
     setUserInput(cleaned);
 
-    const check = checkAutoSubmit(currentQ, cleaned, streakRef.current, gameMode);
+    const run = sessionRunRef.current;
+    const check = checkAutoSubmit(currentQ, cleaned, streakRef.current, run.mode);
     if (check.isCorrect && check.log) {
       soundFX.playCorrect();
       logsRef.current.push(check.log);
@@ -653,6 +946,31 @@ export default function App() {
     });
   };
 
+  // === COPY & SHARE CHALLENGE LINK ===
+  const handleCopyShareLink = async () => {
+    if (!generatedShareUrl) return;
+    try {
+      await navigator.clipboard.writeText(generatedShareUrl);
+      showToast('Link tantangan disalin! Kirim ke temanmu sekarang.');
+    } catch {
+      showToast('Gagal menyalin otomatis — salin manual dari kotak link.');
+    }
+  };
+
+  const handleNativeShareLink = async () => {
+    if (!generatedShareUrl || !lastSummary) return;
+    const text = `Aku dapat skor ${lastSummary.finalPureScore.toLocaleString('id-ID')} di MathRush! Berani kalahkan aku di soal yang sama?`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Tantangan MathRush', text, url: generatedShareUrl });
+        return;
+      } catch {
+        // User batal share
+      }
+    }
+    await handleCopyShareLink();
+  };
+
   // === PROFILE ACTIONS ===
   const handleSaveProfile = async () => {
     const check = validateProfileInput(editUsername, editBio);
@@ -681,16 +999,22 @@ export default function App() {
 
   const handleLogout = async () => {
     const fresh = await logoutAndClearLocal();
+    localStorage.removeItem('mr_onboarded');
+    setHasOnboarded(false);
     setProfile(fresh);
     await refreshLocalData();
-    showToast('Berhasil keluar. Data lokal dibersihkan ke mode Tamu.');
+    setScreen('home');
+    showToast('Berhasil keluar. Data lokal dibersihkan.');
   };
 
   const handleResetLocal = async () => {
     if (!window.confirm('Reset seluruh data dan riwayat lokal di perangkat ini?')) return;
     const fresh = await clearAllLocalData();
+    localStorage.removeItem('mr_onboarded');
+    setHasOnboarded(false);
     setProfile(fresh);
     await refreshLocalData();
+    setScreen('home');
     showToast('Data lokal berhasil direset.');
   };
 
@@ -704,8 +1028,11 @@ export default function App() {
     }
     try {
       const fresh = await deleteCloudAccountAndLocal();
+      localStorage.removeItem('mr_onboarded');
+      setHasOnboarded(false);
       setProfile(fresh);
       await refreshLocalData();
+      setScreen('home');
       showToast('Akun dan seluruh data Cloud telah dihapus permanen.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menghapus akun.');
@@ -719,6 +1046,34 @@ export default function App() {
     };
   }, []);
 
+  // Tampilkan layar polos ringan saat membaca profil lokal (<50ms) agar WelcomeGate tidak berkedip
+  if (!isInitReady) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center ${darkMode ? 'bg-slate-950' : 'bg-[#F8FAFC]'}`}>
+        <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white animate-pulse">
+          <Zap className="w-5 h-5 fill-white" />
+        </div>
+      </div>
+    );
+  }
+
+  // === LAYAR PEMBUKA: PILIH GOOGLE ATAU TAMU ===
+  if (!hasOnboarded && !profile?.userId) {
+    return (
+      <WelcomeGate
+        darkMode={darkMode}
+        isOnline={isOnline}
+        pendingChallenge={pendingChallenge}
+        onLoginGoogle={() => void loginWithGoogle()}
+        onContinueGuest={() => {
+          localStorage.setItem('mr_onboarded', '1');
+          setHasOnboarded(true);
+          if (pendingChallenge) setScreen('challenges');
+        }}
+      />
+    );
+  }
+
   const levelInfo = calculateUserLevel(profile?.questXp ?? 0);
   const lifetimeTotalQ = (profile?.totalSolved ?? 0) + (profile?.totalSkipped ?? 0);
   const lifetimeAcc =
@@ -728,6 +1083,8 @@ export default function App() {
     const st = questStates[q.id];
     return (st?.progress ?? 0) >= q.target && !st?.claimedLocal;
   }).length;
+
+  const challengeBadgeCount = claimableQuestCount + (pendingChallenge ? 1 : 0);
 
   // === EXPLICIT THEME CLASSES ===
   const bgMain = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#F8FAFC] text-slate-900';
@@ -745,21 +1102,29 @@ export default function App() {
     : 'bg-slate-100/90 text-slate-600 border-slate-200 hover:bg-slate-200/70';
 
   const navItems: {
-    id: 'home' | 'quests' | 'leaderboard' | 'profile';
+    id: 'home' | 'learn' | 'challenges' | 'leaderboard' | 'profile';
     label: string;
+    mobileLabel: string;
     icon: typeof Play;
     badge?: number;
   }[] = [
-      { id: 'home', label: 'Arena', icon: Play },
-      { id: 'quests', label: 'Misi', icon: Target, badge: claimableQuestCount },
-      { id: 'leaderboard', label: 'Top 10 Global', icon: Trophy },
-      { id: 'profile', label: 'Profil', icon: User },
-    ];
+    { id: 'home', label: 'Arena', mobileLabel: 'Arena', icon: Play },
+    { id: 'learn', label: 'Belajar', mobileLabel: 'Belajar', icon: BookOpen },
+    {
+      id: 'challenges',
+      label: 'Tantangan',
+      mobileLabel: 'Duel',
+      icon: Swords,
+      badge: challengeBadgeCount,
+    },
+    { id: 'leaderboard', label: 'Top 10', mobileLabel: 'Top 10', icon: Trophy },
+    { id: 'profile', label: 'Profil', mobileLabel: 'Profil', icon: User },
+  ];
 
-  const isUrgentTimer =
-    gameMode !== 'ranked_sprint' &&
-    !(gameMode === 'zen_practice' && zenUnlimited) &&
-    timeLeftMs <= 5000;
+  const activeRun = sessionRunRef.current;
+  const isTimedRun =
+    activeRun.mode === 'ranked_timed' || (activeRun.mode === 'zen_practice' && !zenUnlimited);
+  const isUrgentTimer = isTimedRun && timeLeftMs <= 5000;
 
   return (
     <div className={`min-h-screen transition-colors duration-300 ${bgMain}`}>
@@ -770,13 +1135,14 @@ export default function App() {
         </div>
       )}
 
-      {/* TOP NAVIGATION BAR */}
+      {/* TOP NAVIGATION BAR (5 TAB RAPI) */}
       {screen !== 'playing' && screen !== 'countdown' && (
         <header
-          className={`sticky top-0 z-30 backdrop-blur-md border-b transition-colors duration-300 ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
-            }`}
+          className={`sticky top-0 z-30 backdrop-blur-md border-b transition-colors duration-300 ${
+            darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
+          }`}
         >
-          <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+          <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             {/* Brand Left */}
             <button
               onClick={() => setScreen('home')}
@@ -791,10 +1157,11 @@ export default function App() {
                     MathRush
                   </span>
                   <span
-                    className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
-                      }`}
+                    className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${
+                      darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                    }`}
                   >
-                    ID v2.0
+                    ID v2.1
                   </span>
                 </div>
                 <div className={`text-[11px] font-medium flex items-center gap-1 mt-0.5 ${mutedCls}`}>
@@ -804,8 +1171,8 @@ export default function App() {
                       {isSyncing
                         ? 'Menyinkronkan...'
                         : profile?.userId
-                          ? 'Cloud Aktif'
-                          : 'Arena Hitung Cepat'}
+                        ? 'Cloud Aktif'
+                        : 'Arena Hitung Cepat'}
                     </>
                   ) : (
                     <>
@@ -816,10 +1183,11 @@ export default function App() {
               </div>
             </button>
 
-            {/* Center Segmented Nav (Desktop) */}
+            {/* Center 5-Tab Segmented Nav (Desktop) */}
             <nav
-              className={`hidden md:flex items-center gap-1 p-1 rounded-2xl border ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/90 border-slate-200/80'
-                }`}
+              className={`hidden md:flex items-center gap-1 p-1 rounded-2xl border ${
+                darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/90 border-slate-200/80'
+              }`}
             >
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -828,14 +1196,15 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => setScreen(item.id)}
-                    className={`relative px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer ${active
-                      ? darkMode
-                        ? 'bg-slate-800 text-indigo-400 shadow-xs'
-                        : 'bg-white text-indigo-600 shadow-xs'
-                      : darkMode
+                    className={`relative px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer ${
+                      active
+                        ? darkMode
+                          ? 'bg-slate-800 text-indigo-400 shadow-xs'
+                          : 'bg-white text-indigo-600 shadow-xs'
+                        : darkMode
                         ? 'text-slate-400 hover:text-slate-200'
                         : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                    }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     <span>{item.label}</span>
@@ -850,18 +1219,19 @@ export default function App() {
             </nav>
 
             {/* Right Controls */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setScreen('profile')}
-                className={`tactile-press flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${darkMode
-                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-                  : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
-                  }`}
+                className={`tactile-press flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                  darkMode
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
+                }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 <span className="tabular-nums">Lv.{levelInfo.level}</span>
-                <span className="hidden sm:inline opacity-50">·</span>
-                <span className="hidden sm:inline max-w-[100px] truncate">{profile?.username ?? 'Tamu'}</span>
+                <span className="hidden lg:inline opacity-50">·</span>
+                <span className="hidden lg:inline max-w-[90px] truncate">{profile?.username ?? 'Tamu'}</span>
               </button>
 
               <button
@@ -882,10 +1252,11 @@ export default function App() {
             </div>
           </div>
 
-          {/* Mobile 4-Tab Sub-Navigation Bar */}
+          {/* Mobile 5-Tab Sub-Navigation Bar */}
           <div
-            className={`md:hidden border-t px-2 py-1.5 grid grid-cols-4 gap-1 ${darkMode ? 'border-slate-800 bg-slate-950/90' : 'border-slate-200/70 bg-white/95'
-              }`}
+            className={`md:hidden border-t px-1.5 py-1.5 grid grid-cols-5 gap-1 ${
+              darkMode ? 'border-slate-800 bg-slate-950/90' : 'border-slate-200/70 bg-white/95'
+            }`}
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -894,15 +1265,16 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setScreen(item.id)}
-                  className={`relative py-1.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${active
-                    ? darkMode
-                      ? 'bg-indigo-500/20 text-indigo-300'
-                      : 'bg-indigo-50 text-indigo-600'
-                    : mutedCls
-                    }`}
+                  className={`relative py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+                    active
+                      ? darkMode
+                        ? 'bg-indigo-500/20 text-indigo-300'
+                        : 'bg-indigo-50 text-indigo-600'
+                      : mutedCls
+                  }`}
                 >
                   <Icon className="w-4 h-4" />
-                  <span className="truncate max-w-full">{item.id === 'leaderboard' ? 'Top 10' : item.label}</span>
+                  <span className="truncate max-w-full">{item.mobileLabel}</span>
                   {item.badge && item.badge > 0 ? (
                     <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500 animate-ping" />
                   ) : null}
@@ -915,9 +1287,33 @@ export default function App() {
 
       {/* MAIN CONTAINER */}
       <main className="max-w-4xl mx-auto px-4 py-6">
-        {/* ================= SCREEN 1: HOME LOBBY ================= */}
+        {/* ================= SCREEN 1: HOME ARENA ================= */}
         {screen === 'home' && (
           <div key="screen-home" className="space-y-5">
+            {/* Banner jika ada Tantangan Teman menunggu */}
+            {pendingChallenge && (
+              <div
+                className={`stagger-1 rounded-2xl border-2 p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                  darkMode
+                    ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+                    : 'bg-amber-50 border-amber-300 text-amber-900'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+                  <Swords className="w-5 h-5 text-amber-500 shrink-0" />
+                  <span>
+                    {pendingChallenge.creatorName} menantangmu ({pendingChallenge.count} soal kembar)!
+                  </span>
+                </div>
+                <button
+                  onClick={() => setScreen('challenges')}
+                  className="tactile-press px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer"
+                >
+                  Lihat Tantangan
+                </button>
+              </div>
+            )}
+
             {/* Greeting & Quick Sync Card */}
             <div
               className={`stagger-1 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
@@ -935,8 +1331,9 @@ export default function App() {
                       Halo, {profile?.username ?? 'Pemain Tamu'}!
                     </span>
                     <span
-                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
-                        }`}
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
+                      }`}
                     >
                       Lv.{levelInfo.level} // {levelInfo.rankTitle}
                     </span>
@@ -958,20 +1355,22 @@ export default function App() {
                 <button
                   onClick={() => void loginWithGoogle()}
                   disabled={!isOnline}
-                  className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
-                    : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
-                    }`}
+                  className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${
+                    darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
+                  }`}
                 >
                   <Cloud className="w-4 h-4 text-indigo-500" />
                   Simpan Progress via Google
                 </button>
               ) : (
                 <div
-                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${darkMode
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    }`}
+                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${
+                    darkMode
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  }`}
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   Tersinkronisasi Cloud
@@ -1028,35 +1427,38 @@ export default function App() {
                     <button
                       key={m.id}
                       onClick={() => setGameMode(m.id)}
-                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer flex flex-col justify-between ${active
-                        ? darkMode
-                          ? 'border-indigo-500 bg-indigo-500/10'
-                          : 'border-indigo-600 bg-indigo-50/50 shadow-sm'
-                        : darkMode
+                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer flex flex-col justify-between ${
+                        active
+                          ? darkMode
+                            ? 'border-indigo-500 bg-indigo-500/10'
+                            : 'border-indigo-600 bg-indigo-50/50 shadow-sm'
+                          : darkMode
                           ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
                           : 'border-slate-200/80 bg-white hover:border-slate-300'
-                        }`}
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-200 ${active
-                            ? 'bg-indigo-600 text-white shadow-xs scale-105'
-                            : darkMode
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-200 ${
+                            active
+                              ? 'bg-indigo-600 text-white shadow-xs scale-105'
+                              : darkMode
                               ? 'bg-slate-800 text-slate-300'
                               : 'bg-slate-100 text-slate-600'
-                            }`}
+                          }`}
                         >
                           <Icon className="w-4 h-4" />
                         </div>
                         <span
-                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${m.isRanked
-                            ? darkMode
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-amber-100/90 text-amber-700'
-                            : darkMode
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                            m.isRanked
+                              ? darkMode
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-amber-100/90 text-amber-700'
+                              : darkMode
                               ? 'bg-sky-500/20 text-sky-300'
                               : 'bg-sky-100 text-sky-700'
-                            }`}
+                          }`}
                         >
                           {m.badge}
                         </span>
@@ -1080,10 +1482,11 @@ export default function App() {
                         <button
                           key={sec}
                           onClick={() => setTimedPresetSec(sec)}
-                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${timedPresetSec === sec
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : pillInactive
-                            }`}
+                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
+                            timedPresetSec === sec
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : pillInactive
+                          }`}
                         >
                           {sec} Detik
                         </button>
@@ -1100,10 +1503,11 @@ export default function App() {
                         <button
                           key={q}
                           onClick={() => setSprintTargetQ(q)}
-                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${sprintTargetQ === q
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : pillInactive
-                            }`}
+                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
+                            sprintTargetQ === q
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : pillInactive
+                          }`}
                         >
                           {q} Soal
                         </button>
@@ -1139,10 +1543,11 @@ export default function App() {
                       )}
                     </div>
                     <span
-                      className={`text-[11px] font-bold px-3 py-1 rounded-full ${darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
-                        }`}
+                      className={`text-[11px] font-bold px-3 py-1 rounded-full ${
+                        darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
+                      }`}
                     >
-                      Telemetri saja · Tidak masuk skor Ranked
+                      Telemetri AI Coach · Tidak masuk skor Ranked
                     </span>
                   </div>
                 )}
@@ -1181,18 +1586,20 @@ export default function App() {
                           });
                         }
                       }}
-                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer ${active
-                        ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight} shadow-sm`
-                        : darkMode
+                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer ${
+                        active
+                          ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight} shadow-sm`
+                          : darkMode
                           ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
                           : 'border-slate-200/80 bg-white hover:border-slate-300'
-                        }`}
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-extrabold text-base">{meta.name}</span>
                         <span
-                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums ${darkMode ? meta.badgeDark : meta.badgeLight
-                            }`}
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums ${
+                            darkMode ? meta.badgeDark : meta.badgeLight
+                          }`}
                         >
                           {meta.pillText}
                         </span>
@@ -1228,20 +1635,22 @@ export default function App() {
                     <button
                       key={op.id}
                       onClick={() => toggleOperation(op.id)}
-                      className={`tactile-press pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${active
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : darkMode
+                      className={`tactile-press pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : darkMode
                           ? 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
-                        }`}
+                      }`}
                     >
                       <span
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${active
-                          ? 'bg-white/20 text-white'
-                          : darkMode
+                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : darkMode
                             ? 'bg-slate-800 text-slate-300'
                             : 'bg-slate-200/80 text-slate-700'
-                          }`}
+                        }`}
                       >
                         {op.id === 'mixed' ? <Sparkles className="w-3.5 h-3.5" /> : op.symbol}
                       </span>
@@ -1257,20 +1666,22 @@ export default function App() {
                       <button
                         key={op.id}
                         onClick={() => toggleOperation(op.id)}
-                        className={`tactile-press animate-screen-in pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${active
-                          ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                          : darkMode
+                        className={`tactile-press animate-screen-in pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${
+                          active
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                            : darkMode
                             ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
                             : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
-                          }`}
+                        }`}
                       >
                         <span
-                          className={`min-w-6 h-6 px-1 rounded-lg flex items-center justify-center text-[11px] font-extrabold ${active
-                            ? 'bg-white/20 text-white'
-                            : darkMode
+                          className={`min-w-6 h-6 px-1 rounded-lg flex items-center justify-center text-[11px] font-extrabold ${
+                            active
+                              ? 'bg-white/20 text-white'
+                              : darkMode
                               ? 'bg-rose-500/20 text-rose-300'
                               : 'bg-rose-200/70 text-rose-800'
-                            }`}
+                          }`}
                         >
                           {op.symbol}
                         </span>
@@ -1283,14 +1694,13 @@ export default function App() {
 
             {/* TOMBOL START UTAMA */}
             <button
-              onClick={handleStartRush}
+              onClick={handleStartArena}
               className="stagger-4 tactile-press animate-cta-glow w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-lg border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 cursor-pointer"
             >
               <Play className="w-5 h-5 fill-white" />
               Mulai Rush Sekarang!
             </button>
 
-            {/* Footer Legal Links */}
             <footer className={`pt-3 pb-6 text-center text-xs space-x-4 ${mutedCls}`}>
               <Link to="/privacy" className="hover:underline">
                 Kebijakan Privasi
@@ -1307,18 +1717,26 @@ export default function App() {
         {screen === 'countdown' && (
           <div className="min-h-[70vh] flex flex-col items-center justify-center text-center">
             <div className={`text-sm font-bold uppercase tracking-widest mb-4 animate-screen-in ${mutedCls}`}>
-              Siapkan Jarimu di Keyboard!
+              {activeTrick
+                ? `Latihan Trik: ${activeTrick.title}`
+                : activeDuel
+                ? activeDuel.role === 'challenger'
+                  ? `Duel vs ${activeDuel.opponent?.creatorName ?? 'Teman'}`
+                  : 'Merekam Paket Soal Kembar!'
+                : 'Siapkan Jarimu di Keyboard!'}
             </div>
             <div
               key={String(countdownStep)}
-              className={`text-7xl sm:text-9xl font-extrabold animate-countdown-pop tabular-nums ${countdownStep === 'GO' ? 'text-emerald-500' : 'text-indigo-600'
-                }`}
+              className={`text-7xl sm:text-9xl font-extrabold animate-countdown-pop tabular-nums ${
+                countdownStep === 'GO' ? 'text-emerald-500' : 'text-indigo-600'
+              }`}
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {countdownStep === 'GO' ? 'MULAI!' : countdownStep}
             </div>
             <div className={`mt-6 text-xs font-semibold px-3.5 py-1.5 rounded-full border ${cardCls} ${mutedCls}`}>
-              {DIFFICULTY_META[difficulty].name} · {getCurrentModeKey().replace('_', ' ').toUpperCase()}
+              {DIFFICULTY_META[activeRun.difficulty].name} ·{' '}
+              {getRunModeKey(activeRun.mode, activeTrick, activeDuel).replace(/_/g, ' ').toUpperCase()}
             </div>
           </div>
         )}
@@ -1326,18 +1744,58 @@ export default function App() {
         {/* ================= SCREEN 3: LIVE GAMEPLAY ================= */}
         {screen === 'playing' && currentQ && (
           <div key="screen-playing" className="max-w-xl mx-auto pt-1 space-y-4 animate-screen-in">
+            {/* Compact Hint Pill khusus Latihan Trik / Duel */}
+            {activeTrick && (
+              <div
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                  darkMode
+                    ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                    : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                }`}
+              >
+                <span className="truncate">💡 Trik: {activeTrick.title}</span>
+                <span className="shrink-0 tabular-nums">
+                  {answeredCount}/{TRICK_DRILL_COUNT}
+                </span>
+              </div>
+            )}
+
+            {activeDuel && (
+              <div
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                  darkMode
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 truncate">
+                  <Swords className="w-3.5 h-3.5 shrink-0" />
+                  {activeDuel.role === 'challenger'
+                    ? `Target Skor ${activeDuel.opponent?.creatorName}: ${activeDuel.opponent?.creatorScore.toLocaleString('id-ID')}`
+                    : `Membuat Link Tantangan (${activeDuel.count} Soal Kembar)`}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {answeredCount}/{activeDuel.count}
+                </span>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${darkMode ? DIFFICULTY_META[difficulty].badgeDark : DIFFICULTY_META[difficulty].badgeLight
-                    }`}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${
+                    darkMode
+                      ? DIFFICULTY_META[activeRun.difficulty].badgeDark
+                      : DIFFICULTY_META[activeRun.difficulty].badgeLight
+                  }`}
                 >
-                  {DIFFICULTY_META[difficulty].name}
+                  {DIFFICULTY_META[activeRun.difficulty].name}
                 </span>
                 <span
                   key={streak}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${streak > 0 ? 'animate-streak-pop' : ''
-                    } ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'}`}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${
+                    streak > 0 ? 'animate-streak-pop' : ''
+                  } ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'}`}
                 >
                   <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> {streak}x
                 </span>
@@ -1346,19 +1804,18 @@ export default function App() {
               <div className="flex items-center gap-3">
                 <div className="text-right">
                   <div className={`text-[10px] font-bold uppercase ${mutedCls}`}>
-                    {gameMode === 'ranked_sprint'
-                      ? `Soal ${answeredCount}/${sprintTargetQ}`
-                      : gameMode === 'zen_practice' && zenUnlimited
-                        ? 'Waktu Berjalan'
-                        : 'Sisa Waktu'}
+                    {activeRun.targetCount > 0
+                      ? `Soal ${answeredCount}/${activeRun.targetCount}`
+                      : !isTimedRun
+                      ? 'Waktu Berjalan'
+                      : 'Sisa Waktu'}
                   </div>
                   <div
-                    className={`text-lg font-extrabold tabular-nums leading-none ${isUrgentTimer ? 'text-rose-500 animate-urgent-pulse' : ''
-                      }`}
+                    className={`text-lg font-extrabold tabular-nums leading-none ${
+                      isUrgentTimer ? 'text-rose-500 animate-urgent-pulse' : ''
+                    }`}
                   >
-                    {gameMode === 'ranked_sprint' || (gameMode === 'zen_practice' && zenUnlimited)
-                      ? `${(elapsedMs / 1000).toFixed(1)}d`
-                      : `${(timeLeftMs / 1000).toFixed(1)}d`}
+                    {!isTimedRun ? `${(elapsedMs / 1000).toFixed(1)}d` : `${(timeLeftMs / 1000).toFixed(1)}d`}
                   </div>
                 </div>
 
@@ -1373,33 +1830,34 @@ export default function App() {
 
             <div className={`h-2 w-full rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div
-                className={`h-full transition-all duration-100 rounded-full ${isUrgentTimer ? 'bg-rose-500' : 'bg-indigo-600'
-                  }`}
+                className={`h-full transition-all duration-100 rounded-full ${
+                  isUrgentTimer ? 'bg-rose-500' : 'bg-indigo-600'
+                }`}
                 style={{
                   width:
-                    gameMode === 'ranked_sprint'
-                      ? `${Math.min(100, (answeredCount / sprintTargetQ) * 100)}%`
-                      : gameMode === 'ranked_timed'
-                        ? `${Math.max(0, (timeLeftMs / (timedPresetSec * 1000)) * 100)}%`
-                        : zenUnlimited
-                          ? '100%'
-                          : `${Math.max(0, (timeLeftMs / (zenCustomSec * 1000)) * 100)}%`,
+                    activeRun.targetCount > 0
+                      ? `${Math.min(100, (answeredCount / activeRun.targetCount) * 100)}%`
+                      : activeRun.mode === 'ranked_timed'
+                      ? `${Math.max(0, (timeLeftMs / (timedPresetSec * 1000)) * 100)}%`
+                      : zenUnlimited
+                      ? '100%'
+                      : `${Math.max(0, (timeLeftMs / (zenCustomSec * 1000)) * 100)}%`,
                 }}
               />
             </div>
 
-            {/* Question Card with Shake & Floating Score Popup */}
+            {/* Question Card */}
             <div
-              className={`relative rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${flashState === 'correct'
-                ? 'border-emerald-500 bg-emerald-500/5'
-                : flashState === 'wrong'
+              className={`relative rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${
+                flashState === 'correct'
+                  ? 'border-emerald-500 bg-emerald-500/5'
+                  : flashState === 'wrong'
                   ? 'border-rose-500 bg-rose-500/10 animate-shake'
                   : darkMode
-                    ? 'border-slate-800'
-                    : 'border-slate-200'
-                }`}
+                  ? 'border-slate-800'
+                  : 'border-slate-200'
+              }`}
             >
-              {/* Floating +Poin Popup */}
               {floatingPts && (
                 <div
                   key={floatingPts.id}
@@ -1425,14 +1883,13 @@ export default function App() {
                     'Ketik angka — otomatis lanjut saat benar'
                   )}
                 </span>
-                {gameMode !== 'zen_practice' && (
+                {activeRun.mode !== 'zen_practice' && activeRun.mode !== 'trick_drill' && (
                   <span className="font-extrabold text-indigo-500 tabular-nums">
                     {liveScore.toLocaleString('id-ID')} pts
                   </span>
                 )}
               </div>
 
-              {/* Persamaan Besar (Keyed by ID -> smooth pop tiap ganti soal) */}
               <div
                 key={currentQ.id}
                 className="text-center text-4xl sm:text-5xl font-extrabold tracking-tight my-4 tabular-nums select-none animate-question-in"
@@ -1444,8 +1901,9 @@ export default function App() {
               {currentQ.isDecimal && (
                 <div className="text-center mb-3 animate-question-in">
                   <span
-                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
-                      }`}
+                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                      darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
+                    }`}
                   >
                     Bulatkan tepat 2 angka di belakang koma (contoh: 8,33)
                   </span>
@@ -1465,22 +1923,24 @@ export default function App() {
                   onChange={(e) => handleAnswerChange(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder={isSkipCooldown ? 'Cooldown 0,8d...' : 'Ketik jawaban...'}
-                  className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition-all duration-150 ${darkMode
-                    ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
-                    : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
-                    }`}
+                  className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition-all duration-150 ${
+                    darkMode
+                      ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
+                      : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
+                  }`}
                 />
 
                 <button
                   type="button"
                   onPointerDown={handleSkipPointerDown}
                   disabled={isSkipCooldown}
-                  className={`tactile-press px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 cursor-pointer ${isSkipCooldown
-                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
-                    : darkMode
+                  className={`tactile-press px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 cursor-pointer ${
+                    isSkipCooldown
+                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
+                      : darkMode
                       ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-rose-500 hover:text-rose-400'
                       : 'bg-slate-100 border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
-                    }`}
+                  }`}
                 >
                   <SkipForward className="w-4 h-4 mb-0.5" />
                   <span>Lewati</span>
@@ -1495,35 +1955,151 @@ export default function App() {
           </div>
         )}
 
-        {/* ================= SCREEN 4: RESULT & PER-QUESTION TELEMETRY ================= */}
+        {/* ================= SCREEN 4: RESULT & HEAD-TO-HEAD / SHARE LINK ================= */}
         {screen === 'result' && lastSummary && (
           <div key="screen-result" className="space-y-4">
+            {/* KARTU KHUSUS HASIL DUEL TEMAN (CHALLENGER HEAD-TO-HEAD) */}
+            {activeDuel?.role === 'challenger' && activeDuel.opponent && (
+              <div
+                className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 text-center space-y-4 ${
+                  lastSummary.finalPureScore > activeDuel.opponent.creatorScore
+                    ? darkMode
+                      ? 'bg-emerald-500/10 border-emerald-500/50'
+                      : 'bg-emerald-50 border-emerald-300'
+                    : lastSummary.finalPureScore === activeDuel.opponent.creatorScore
+                    ? darkMode
+                      ? 'bg-amber-500/10 border-amber-500/50'
+                      : 'bg-amber-50 border-amber-300'
+                    : darkMode
+                    ? 'bg-rose-500/10 border-rose-500/50'
+                    : 'bg-rose-50 border-rose-300'
+                }`}
+              >
+                <div className="text-2xl sm:text-3xl font-extrabold">
+                  {lastSummary.finalPureScore > activeDuel.opponent.creatorScore
+                    ? '🏆 Kamu Menang Duel!'
+                    : lastSummary.finalPureScore === activeDuel.opponent.creatorScore
+                    ? '🤝 Hasil Seri!'
+                    : '🔥 Kalah Tipis — Coba Balas!'}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-left">
+                  <div className={`p-3.5 rounded-2xl border ${cardCls}`}>
+                    <div className={`text-[11px] font-bold ${mutedCls}`}>Kamu ({profile?.username})</div>
+                    <div className="text-2xl font-extrabold text-indigo-500 tabular-nums mt-0.5">
+                      {lastSummary.finalPureScore.toLocaleString('id-ID')}
+                    </div>
+                    <div className={`text-[11px] tabular-nums mt-1 ${mutedCls}`}>
+                      {lastSummary.accuracyPct}% · {(lastSummary.avgTimePerQuestionMs / 1000).toFixed(2)}d/soal
+                    </div>
+                  </div>
+                  <div className={`p-3.5 rounded-2xl border ${cardCls}`}>
+                    <div className={`text-[11px] font-bold ${mutedCls}`}>
+                      Lawan ({activeDuel.opponent.creatorName})
+                    </div>
+                    <div className="text-2xl font-extrabold tabular-nums mt-0.5">
+                      {activeDuel.opponent.creatorScore.toLocaleString('id-ID')}
+                    </div>
+                    <div className={`text-[11px] tabular-nums mt-1 ${mutedCls}`}>
+                      {activeDuel.opponent.creatorAccuracy}% · {(activeDuel.opponent.creatorAvgMs / 1000).toFixed(2)}
+                      d/soal
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* KARTU KHUSUS BAGIKAN LINK TANTANGAN (CREATOR) */}
+            {generatedShareUrl && (
+              <div
+                className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 space-y-3 ${
+                  darkMode
+                    ? 'bg-indigo-500/10 border-indigo-500/40'
+                    : 'bg-indigo-50/80 border-indigo-300'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-extrabold text-base text-indigo-600">
+                  <Swords className="w-5 h-5" /> Link Tantangan Soal Kembar Siap!
+                </div>
+                <p className={`text-xs leading-relaxed ${mutedCls}`}>
+                  Kirim link ini ke temanmu. Mereka akan mendapat urutan soal yang 100% sama persis untuk mengalahkan skor{' '}
+                  <strong>{lastSummary.finalPureScore.toLocaleString('id-ID')}</strong> milikmu!
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={generatedShareUrl}
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                    className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-mono ${cardCls}`}
+                  />
+                  <button
+                    onClick={() => void handleCopyShareLink()}
+                    className="tactile-press px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4" /> Salin Link
+                  </button>
+                  <button
+                    onClick={() => void handleNativeShareLink()}
+                    className={`tactile-press px-4 py-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${cardCls}`}
+                  >
+                    <Share2 className="w-4 h-4" /> Bagikan
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* HERO RESULT CARD */}
             <div className={`stagger-1 rounded-3xl border p-6 text-center ${cardCls}`}>
               <div
-                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
-                  }`}
+                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 ${
+                  darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                }`}
               >
-                {DIFFICULTY_META[difficulty].name} · {getCurrentModeKey().replace('_', ' ').toUpperCase()}
-              </div>
-              <div className={`text-xs font-bold uppercase tracking-wider ${mutedCls}`}>Skor Murni</div>
-              <div
-                className="text-5xl sm:text-6xl font-extrabold text-indigo-600 my-1 tabular-nums"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                {displayFinalScore.toLocaleString('id-ID')}
+                {activeTrick
+                  ? `Latihan Trik · ${activeTrick.title}`
+                  : `${DIFFICULTY_META[activeRun.difficulty].name} · ${getRunModeKey(
+                      activeRun.mode,
+                      activeTrick,
+                      activeDuel
+                    )
+                      .replace(/_/g, ' ')
+                      .toUpperCase()}`}
               </div>
 
-              {lastSummary.accuracyPct < 75 && gameMode !== 'zen_practice' && (
-                <div className="text-xs font-semibold text-rose-500 mt-1">
-                  Penalti anti-spam aktif (Akurasi di bawah 75%)
+              {activeRun.mode !== 'trick_drill' && activeRun.mode !== 'zen_practice' ? (
+                <>
+                  <div className={`text-xs font-bold uppercase tracking-wider ${mutedCls}`}>Skor Murni</div>
+                  <div
+                    className="text-5xl sm:text-6xl font-extrabold text-indigo-600 my-1 tabular-nums"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
+                    {displayFinalScore.toLocaleString('id-ID')}
+                  </div>
+                </>
+              ) : (
+                <div
+                  className="text-3xl sm:text-4xl font-extrabold text-emerald-500 my-2"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  Latihan Selesai!
                 </div>
               )}
 
+              {lastSummary.accuracyPct < 75 &&
+                activeRun.mode !== 'zen_practice' &&
+                activeRun.mode !== 'trick_drill' && (
+                  <div className="text-xs font-semibold text-rose-500 mt-1">
+                    Penalti anti-spam aktif (Akurasi di bawah 75%)
+                  </div>
+                )}
+
               <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
-                {lastSummary.questXpEarned > 0 && (
+                {lastSummary.questXpEarned > 0 && activeRun.mode !== 'friend_challenge' && (
                   <span
-                    className={`px-3 py-1 rounded-xl text-xs font-extrabold ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
-                      }`}
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold ${
+                      darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
+                    }`}
                   >
                     +{lastSummary.questXpEarned} Quest XP
                   </span>
@@ -1557,24 +2133,32 @@ export default function App() {
 
               <div className="grid grid-cols-2 gap-2.5 mt-6">
                 <button
-                  onClick={handleStartRush}
+                  onClick={handleReplayLastSession}
                   className="tactile-press py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800"
                 >
-                  <RotateCcw className="w-4 h-4" /> Main Lagi
+                  <RotateCcw className="w-4 h-4" />{' '}
+                  {activeTrick ? 'Ulangi Trik' : activeDuel ? 'Buat Duel Baru' : 'Main Lagi'}
                 </button>
                 <button
-                  onClick={() => setScreen('home')}
+                  onClick={() =>
+                    setScreen(activeTrick ? 'learn' : activeDuel ? 'challenges' : 'home')
+                  }
                   className={`tactile-press py-3.5 rounded-2xl font-bold text-sm border cursor-pointer ${pillInactive}`}
                 >
-                  Ubah Pengaturan
+                  {activeTrick
+                    ? 'Ke Perpustakaan Trik'
+                    : activeDuel
+                    ? 'Ke Menu Tantangan'
+                    : 'Ubah Pengaturan'}
                 </button>
               </div>
             </div>
 
+            {/* Rincian Waktu Setiap Soal */}
             <div className={`stagger-2 rounded-3xl border p-5 ${cardCls}`}>
               <div className="font-bold text-sm mb-3 flex items-center justify-between">
                 <span>Rincian Waktu Setiap Soal ({lastLogs.length})</span>
-                <span className={`text-xs font-normal ${mutedCls}`}>Tersimpan di memori lokal</span>
+                <span className={`text-xs font-normal ${mutedCls}`}>Dianalisis otomatis oleh AI Coach</span>
               </div>
               {lastLogs.length === 0 ? (
                 <div className={`text-sm py-6 text-center ${mutedCls}`}>Belum ada soal yang diselesaikan.</div>
@@ -1600,14 +2184,15 @@ export default function App() {
                           {(log.timeTakenMs / 1000).toFixed(2)}d
                         </span>
                         <span
-                          className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${log.isCorrect
-                            ? darkMode
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-emerald-100 text-emerald-700'
-                            : darkMode
+                          className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${
+                            log.isCorrect
+                              ? darkMode
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-emerald-100 text-emerald-700'
+                              : darkMode
                               ? 'bg-rose-500/20 text-rose-300'
                               : 'bg-rose-100 text-rose-700'
-                            }`}
+                          }`}
                         >
                           {log.isCorrect ? `+${log.pointsEarned}` : '0 pts'}
                         </span>
@@ -1620,111 +2205,38 @@ export default function App() {
           </div>
         )}
 
-        {/* ================= SCREEN 5: MISI HARIAN & MINGGUAN ================= */}
-        {screen === 'quests' && profile && (
-          <div key="screen-quests" className="space-y-4 animate-screen-in">
-            <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                <div>
-                  <h2 className="text-xl font-extrabold flex items-center gap-2">
-                    <Award className="w-5 h-5 text-indigo-500" /> Misi & Level XP
-                  </h2>
-                  <p className={`text-xs mt-0.5 ${mutedCls}`}>
-                    Selesaikan misi untuk mengumpulkan Quest XP dan menaikkan Level akunmu.
-                  </p>
-                </div>
-                <div
-                  className={`px-3.5 py-2 rounded-2xl border text-xs font-extrabold tabular-nums ${darkMode
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                    : 'bg-amber-50 border-amber-200 text-amber-700'
-                    }`}
-                >
-                  Lv.{levelInfo.level} · {profile.questXp.toLocaleString('id-ID')} XP
-                </div>
-              </div>
-
-              {profile.clockTampered && (
-                <div
-                  className={`p-3.5 rounded-2xl mb-5 text-xs font-bold flex items-center gap-2 ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
-                    }`}
-                >
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  Jam perangkat terdeteksi mundur. Klaim Misi dikunci sementara hingga waktu kembali normal.
-                </div>
-              )}
-
-              <div className="space-y-6">
-                {(['daily', 'weekly'] as const).map((qType) => (
-                  <div key={qType}>
-                    <div className="flex items-center justify-between mb-3">
-                      <h3 className="font-extrabold text-sm">
-                        {qType === 'daily'
-                          ? 'Misi Harian (Reset 00:00 WIB)'
-                          : 'Misi Mingguan (Reset Malam Minggu 00:00 WIB)'}
-                      </h3>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums ${darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
-                          }`}
-                      >
-                        Reset: {qType === 'daily' ? wibCountdowns.dailyText : wibCountdowns.weeklyText}
-                      </span>
-                    </div>
-                    <div className="space-y-2.5">
-                      {QUEST_DEFINITIONS.filter((q) => q.type === qType).map((q) => {
-                        const st = questStates[q.id];
-                        const progress = Math.min(q.target, st?.progress ?? 0);
-                        const ready = progress >= q.target && !st?.claimedLocal;
-                        const claimed = Boolean(st?.claimedLocal);
-                        return (
-                          <div key={q.id} className={`p-4 rounded-2xl border transition-all ${subCardCls}`}>
-                            <div className="flex items-center justify-between gap-3">
-                              <div>
-                                <div className="font-bold text-sm">{q.title}</div>
-                                <div className={`text-xs font-semibold mt-0.5 tabular-nums ${mutedCls}`}>
-                                  Progres: {progress.toLocaleString('id-ID')} / {q.target.toLocaleString('id-ID')} · Hadiah +{q.xpReward} XP
-                                </div>
-                              </div>
-                              {claimed ? (
-                                <span
-                                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
-                                    }`}
-                                >
-                                  Selesai ✓
-                                </span>
-                              ) : ready ? (
-                                <button
-                                  onClick={() => void handleClaimQuest(q.id, q.type, q.xpReward)}
-                                  disabled={profile.clockTampered}
-                                  className="tactile-press px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
-                                >
-                                  Klaim +{q.xpReward} XP
-                                </button>
-                              ) : (
-                                <ChevronRight className={`w-4 h-4 shrink-0 ${mutedCls}`} />
-                              )}
-                            </div>
-                            <div
-                              className={`h-2 w-full rounded-full mt-3 overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'
-                                }`}
-                            >
-                              <div
-                                className={`h-full rounded-full transition-all duration-500 ease-out ${claimed ? 'bg-emerald-500' : 'bg-indigo-600'
-                                  }`}
-                                style={{ width: `${Math.min(100, (progress / q.target) * 100)}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+        {/* ================= SCREEN 5: TAB BELAJAR (AI COACH + PERPUSTAKAAN TRIK) ================= */}
+        {screen === 'learn' && (
+          <LearnView
+            darkMode={darkMode}
+            sessions={recentSessions}
+            onStartTrickDrill={handleStartTrickDrill}
+            onPracticeWeakOp={handlePracticeWeakOp}
+            onGoToArena={() => setScreen('home')}
+          />
         )}
 
-        {/* ================= SCREEN 6: TOP 10 GLOBAL LEADERBOARD ================= */}
+        {/* ================= SCREEN 6: TAB TANTANGAN (ADU LINK TEMAN + MISI) ================= */}
+        {screen === 'challenges' && profile && (
+          <ChallengesView
+            darkMode={darkMode}
+            initialSubTab={pendingChallenge ? 'duel' : claimableQuestCount > 0 ? 'quests' : 'duel'}
+            profile={profile}
+            levelInfo={levelInfo}
+            questStates={questStates}
+            wibCountdowns={wibCountdowns}
+            pendingChallenge={pendingChallenge}
+            onDismissPending={() => {
+              sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
+              setPendingChallenge(null);
+            }}
+            onClaimQuest={(id, type, xp) => void handleClaimQuest(id, type, xp)}
+            onCreateFriendDuel={handleCreateFriendDuel}
+            onAcceptFriendDuel={handleAcceptFriendDuel}
+          />
+        )}
+
+        {/* ================= SCREEN 7: TOP 10 GLOBAL LEADERBOARD ================= */}
         {screen === 'leaderboard' && (
           <div key="screen-leaderboard" className="space-y-4 animate-screen-in">
             <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
@@ -1743,8 +2255,9 @@ export default function App() {
                     <button
                       key={m.key}
                       onClick={() => setLbModeKey(m.key)}
-                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${lbModeKey === m.key ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
-                        }`}
+                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                        lbModeKey === m.key ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                      }`}
                     >
                       {m.label}
                     </button>
@@ -1755,12 +2268,13 @@ export default function App() {
                     <button
                       key={d}
                       onClick={() => setLbDifficulty(d)}
-                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${lbDifficulty === d
-                        ? darkMode
-                          ? 'bg-white text-slate-900 border-white'
-                          : 'bg-slate-900 text-white border-slate-900'
-                        : pillInactive
-                        }`}
+                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                        lbDifficulty === d
+                          ? darkMode
+                            ? 'bg-white text-slate-900 border-white'
+                            : 'bg-slate-900 text-white border-slate-900'
+                          : pillInactive
+                      }`}
                     >
                       {DIFFICULTY_META[d].name}
                     </button>
@@ -1786,19 +2300,21 @@ export default function App() {
                     return (
                       <div
                         key={`${row.user_id}_${row.global_rank}`}
-                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
-                          }`}
+                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${
+                          isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
+                        }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className={`w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${row.global_rank === 1
-                              ? 'bg-amber-400 text-slate-950 shadow-xs'
-                              : row.global_rank === 2
+                            className={`w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${
+                              row.global_rank === 1
+                                ? 'bg-amber-400 text-slate-950 shadow-xs'
+                                : row.global_rank === 2
                                 ? 'bg-slate-300 text-slate-900'
                                 : row.global_rank === 3
-                                  ? 'bg-amber-700 text-white'
-                                  : pillInactive
-                              }`}
+                                ? 'bg-amber-700 text-white'
+                                : pillInactive
+                            }`}
                           >
                             #{row.global_rank}
                           </div>
@@ -1812,8 +2328,9 @@ export default function App() {
                             <div className="font-bold text-sm truncate flex items-center gap-1.5">
                               {row.username}
                               <span
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
-                                  }`}
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                                  darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                                }`}
                               >
                                 Lv.{row.user_level}
                               </span>
@@ -1835,7 +2352,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ================= SCREEN 7: USER PROFILE, HISTORY & SETTINGS ================= */}
+        {/* ================= SCREEN 8: USER PROFILE, HISTORY & SETTINGS ================= */}
         {screen === 'profile' && profile && (
           <div key="screen-profile" className="space-y-4 animate-screen-in">
             <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
@@ -1910,8 +2427,9 @@ export default function App() {
                   <button
                     key={tab.id}
                     onClick={() => setProfileTab(tab.id)}
-                    className={`tactile-press py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
-                      }`}
+                    className={`tactile-press py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
+                      profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                    }`}
                   >
                     <Icon className="w-4 h-4" /> {tab.label}
                   </button>
@@ -1930,7 +2448,7 @@ export default function App() {
                       <div key={s.id} className="py-3 flex items-center justify-between gap-2 text-xs sm:text-sm">
                         <div>
                           <div className="font-bold">
-                            {DIFFICULTY_META[s.difficulty].name} · {s.modeKey.replace('_', ' ').toUpperCase()}
+                            {DIFFICULTY_META[s.difficulty].name} · {s.modeKey.replace(/_/g, ' ').toUpperCase()}
                           </div>
                           <div className={`text-[11px] tabular-nums ${mutedCls}`}>
                             Akurasi {s.accuracyPct}% · {(s.avgSpeedMs / 1000).toFixed(2)}d/soal · {s.logs.length} soal
@@ -1938,7 +2456,11 @@ export default function App() {
                         </div>
                         <div className="text-right tabular-nums">
                           <div className="font-extrabold text-indigo-500">
-                            {s.mode === 'zen_practice' ? 'ZEN' : `${s.pureScore.toLocaleString('id-ID')} pts`}
+                            {s.mode === 'zen_practice'
+                              ? 'ZEN'
+                              : s.mode === 'trick_drill'
+                              ? 'TRIK'
+                              : `${s.pureScore.toLocaleString('id-ID')} pts`}
                           </div>
                           <div className={`text-[10px] ${mutedCls}`}>
                             {new Date(s.playedAt).toLocaleDateString('id-ID')}
@@ -2002,10 +2524,11 @@ export default function App() {
 
                     <button
                       onClick={() => void handleResetLocal()}
-                      className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
-                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                        : 'border-amber-300 bg-amber-50 text-amber-700'
-                        }`}
+                      className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
+                        darkMode
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                          : 'border-amber-300 bg-amber-50 text-amber-700'
+                      }`}
                     >
                       <RotateCcw className="w-4 h-4" /> Reset Data Lokal
                     </button>
@@ -2013,10 +2536,11 @@ export default function App() {
                     {profile.userId && (
                       <button
                         onClick={() => void handleDeleteAccount()}
-                        className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
-                          ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                          : 'border-rose-300 bg-rose-50 text-rose-700'
-                          }`}
+                        className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
+                          darkMode
+                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                            : 'border-rose-300 bg-rose-50 text-rose-700'
+                        }`}
                       >
                         <Trash2 className="w-4 h-4" /> Hapus Akun & Data Cloud
                       </button>
