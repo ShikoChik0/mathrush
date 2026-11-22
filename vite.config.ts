@@ -9,11 +9,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'favicon-32x32.png', 'apple-touch-icon.png', 'og-image.png'],
       manifest: {
-        name: 'MathRush — Hitung Cepat Semua Kalangan',
+        name: 'MathRush — Arena Hitung Cepat',
         short_name: 'MathRush',
-        description: 'Aplikasi latihan hitung cepat dengan sistem skor adil, misi harian, dan Top 10 Global.',
+        description: 'Aplikasi latihan hitung cepat dengan AI Coach, Perpustakaan Trik, Adu Link Teman, dan Top 10 Global.',
         theme_color: '#4F46E5',
         background_color: '#F8FAFC',
         display: 'standalone',
@@ -22,10 +22,21 @@ export default defineConfig({
         lang: 'id',
         icons: [
           {
+            src: '/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
             src: '/icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
           },
         ],
       },
