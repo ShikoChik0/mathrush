@@ -15,3 +15,229 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* ==========================================
+   MATHRUSH 60FPS GPU ANIMATIONS
+   ========================================== */
+
+@keyframes screenFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes countdownPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+
+  65% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes questionPopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cardShake {
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  18% {
+    transform: translateX(-8px);
+  }
+
+  36% {
+    transform: translateX(7px);
+  }
+
+  54% {
+    transform: translateX(-5px);
+  }
+
+  72% {
+    transform: translateX(4px);
+  }
+
+  90% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes streakPop {
+  0% {
+    transform: scale(1);
+  }
+
+  45% {
+    transform: scale(1.24);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes floatScoreUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.85);
+  }
+
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.08);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.96);
+  }
+}
+
+@keyframes toastSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.95);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes urgentPulse {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes subtleGlow {
+
+  0%,
+  100% {
+    box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.32);
+  }
+
+  50% {
+    box-shadow: 0 14px 32px -4px rgba(79, 70, 229, 0.52);
+  }
+}
+
+.animate-screen-in {
+  animation: screenFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stagger-1 {
+  animation: screenFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.03s both;
+}
+
+.stagger-2 {
+  animation: screenFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+.stagger-3 {
+  animation: screenFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.13s both;
+}
+
+.stagger-4 {
+  animation: screenFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.animate-countdown-pop {
+  animation: countdownPop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-question-in {
+  animation: questionPopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-shake {
+  animation: cardShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-streak-pop {
+  animation: streakPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-float-score {
+  animation: floatScoreUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-toast-in {
+  animation: toastSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-urgent-pulse {
+  animation: urgentPulse 0.6s ease-in-out infinite;
+}
+
+.animate-cta-glow {
+  animation: subtleGlow 2.6s ease-in-out infinite;
+}
+
+/* Efek membal & terangkat untuk semua tombol dan kartu interaktif */
+.tactile-press {
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.tactile-press:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.tactile-press:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .animate-screen-in,
+  .stagger-1,
+  .stagger-2,
+  .stagger-3,
+  .stagger-4,
+  .animate-countdown-pop,
+  .animate-question-in,
+  .animate-shake,
+  .animate-streak-pop,
+  .animate-float-score,
+  .animate-urgent-pulse,
+  .animate-cta-glow {
+    animation: none !important;
+  }
+}

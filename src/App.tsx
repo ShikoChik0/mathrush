@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type PointerEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { UserAvatar } from './components/UserAvatar';
 import {
   Zap,
   Play,
@@ -96,7 +97,7 @@ const DIFFICULTY_META: Record<
     badgeLight: 'bg-emerald-100 text-emerald-700',
     badgeDark: 'bg-emerald-500/20 text-emerald-300',
     borderActive: 'border-emerald-500',
-    bgActiveLight: 'bg-emerald-50/60',
+    bgActiveLight: 'bg-emerald-50/70',
     bgActiveDark: 'bg-emerald-500/10',
   },
   medium: {
@@ -108,7 +109,7 @@ const DIFFICULTY_META: Record<
     badgeLight: 'bg-blue-100 text-blue-700',
     badgeDark: 'bg-blue-500/20 text-blue-300',
     borderActive: 'border-blue-500',
-    bgActiveLight: 'bg-blue-50/60',
+    bgActiveLight: 'bg-blue-50/70',
     bgActiveDark: 'bg-blue-500/10',
   },
   hard: {
@@ -120,7 +121,7 @@ const DIFFICULTY_META: Record<
     badgeLight: 'bg-violet-100 text-violet-700',
     badgeDark: 'bg-violet-500/20 text-violet-300',
     borderActive: 'border-violet-500',
-    bgActiveLight: 'bg-violet-50/60',
+    bgActiveLight: 'bg-violet-50/70',
     bgActiveDark: 'bg-violet-500/10',
   },
   insane: {
@@ -132,7 +133,7 @@ const DIFFICULTY_META: Record<
     badgeLight: 'bg-rose-100 text-rose-700',
     badgeDark: 'bg-rose-500/20 text-rose-300',
     borderActive: 'border-rose-500',
-    bgActiveLight: 'bg-rose-50/60',
+    bgActiveLight: 'bg-rose-50/70',
     bgActiveDark: 'bg-rose-500/10',
   },
 };
@@ -199,9 +200,11 @@ export default function App() {
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [isSkipCooldown, setIsSkipCooldown] = useState<boolean>(false);
   const [flashState, setFlashState] = useState<'none' | 'correct' | 'wrong'>('none');
+  const [floatingPts, setFloatingPts] = useState<{ id: number; value: number } | null>(null);
 
   // === RESULT STATE ===
   const [lastSummary, setLastSummary] = useState<SessionSummary | null>(null);
+  const [displayFinalScore, setDisplayFinalScore] = useState<number>(0);
   const [lastLogs, setLastLogs] = useState<QuestionLog[]>([]);
   const [lastSyncNote, setLastSyncNote] = useState<string>('');
 
@@ -221,6 +224,7 @@ export default function App() {
   const inputRef = useRef<HTMLInputElement>(null);
   const logsRef = useRef<QuestionLog[]>([]);
   const streakRef = useRef<number>(0);
+  const floatIdRef = useRef<number>(0);
   const isFinishingRef = useRef<boolean>(false);
   const lastTickSecRef = useRef<number>(-1);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -230,6 +234,33 @@ export default function App() {
     setToast(msg);
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3200);
   }, []);
+
+  // === ANIMASI COUNT-UP SKOR DI HALAMAN HASIL ===
+  useEffect(() => {
+    if (screen !== 'result' || !lastSummary) return;
+    const target = lastSummary.finalPureScore;
+    if (target <= 0) {
+      setDisplayFinalScore(0);
+      return;
+    }
+
+    let rafId = 0;
+    const start = performance.now();
+    const duration = 650;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      // Ease-out cubic agar berhenti lembut di angka akhir
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplayFinalScore(Math.round(target * eased));
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [screen, lastSummary]);
 
   // === LOAD LOCAL DATA & QUESTS ===
   const refreshLocalData = useCallback(async () => {
@@ -290,16 +321,21 @@ export default function App() {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
-    const authSub = supabase?.auth.onAuthStateChange(async (event) => {
-      if (event === 'SIGNED_IN') {
-        setIsSyncing(true);
-        try {
-          await syncWithSupabase();
-          await refreshLocalData();
-          showToast('Berhasil masuk dengan akun Google!');
-        } finally {
-          setIsSyncing(false);
-        }
+    const authSub = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        // Wajib dibungkus setTimeout(..., 0) agar tidak kena auth-lock deadlock Supabase v2
+        setTimeout(() => {
+          void (async () => {
+            setIsSyncing(true);
+            try {
+              await syncWithSupabase();
+              await refreshLocalData();
+              if (event === 'SIGNED_IN') showToast('Berhasil masuk dengan akun Google!');
+            } finally {
+              setIsSyncing(false);
+            }
+          })();
+        }, 0);
       }
     });
 
@@ -459,6 +495,7 @@ export default function App() {
     setAnsweredCount(0);
     setIsSkipCooldown(false);
     setFlashState('none');
+    setFloatingPts(null);
 
     const firstQ = createMathQuestion(difficulty, selectedOps);
     setCurrentQ(firstQ);
@@ -507,21 +544,21 @@ export default function App() {
     setTimeout(() => {
       setCountdownStep(2);
       soundFX.playCountdownBeep(2);
-    }, 700);
+    }, 650);
 
     setTimeout(() => {
       setCountdownStep(1);
       soundFX.playCountdownBeep(1);
-    }, 1400);
+    }, 1300);
 
     setTimeout(() => {
       setCountdownStep('GO');
       soundFX.playCountdownBeep('GO');
-    }, 2100);
+    }, 1950);
 
     setTimeout(() => {
       beginLiveSession();
-    }, 2550);
+    }, 2400);
   };
 
   // === NEXT QUESTION HELPER ===
@@ -554,7 +591,12 @@ export default function App() {
       setStreak(streakRef.current);
       setAnsweredCount(logsRef.current.length);
       setFlashState('correct');
-      setTimeout(() => setFlashState('none'), 180);
+      setTimeout(() => setFlashState('none'), 220);
+
+      if (check.log.pointsEarned > 0) {
+        floatIdRef.current += 1;
+        setFloatingPts({ id: floatIdRef.current, value: check.log.pointsEarned });
+      }
 
       spawnNextOrFinish();
     }
@@ -682,13 +724,12 @@ export default function App() {
   const lifetimeAcc =
     lifetimeTotalQ > 0 ? Math.round(((profile?.totalSolved ?? 0) / lifetimeTotalQ) * 1000) / 10 : 100;
 
-  // Hitung jumlah misi yang siap diklaim (untuk titik notifikasi merah di tab Misi)
   const claimableQuestCount = QUEST_DEFINITIONS.filter((q) => {
     const st = questStates[q.id];
     return (st?.progress ?? 0) >= q.target && !st?.claimedLocal;
   }).length;
 
-  // === EXPLICIT THEME CLASSES (BEBAS BUG DARK-MODE OS TAILWIND V4) ===
+  // === EXPLICIT THEME CLASSES ===
   const bgMain = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#F8FAFC] text-slate-900';
   const cardCls = darkMode
     ? 'bg-slate-900 border-slate-800 shadow-none'
@@ -703,20 +744,28 @@ export default function App() {
     ? 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-800'
     : 'bg-slate-100/90 text-slate-600 border-slate-200 hover:bg-slate-200/70';
 
-  const navItems: { id: 'home' | 'quests' | 'leaderboard' | 'profile'; label: string; icon: typeof Play; badge?: number }[] = [
-    { id: 'home', label: 'Arena', icon: Play },
-    { id: 'quests', label: 'Misi', icon: Target, badge: claimableQuestCount },
-    { id: 'leaderboard', label: 'Top 10 Global', icon: Trophy },
-    { id: 'profile', label: 'Profil', icon: User },
-  ];
+  const navItems: {
+    id: 'home' | 'quests' | 'leaderboard' | 'profile';
+    label: string;
+    icon: typeof Play;
+    badge?: number;
+  }[] = [
+      { id: 'home', label: 'Arena', icon: Play },
+      { id: 'quests', label: 'Misi', icon: Target, badge: claimableQuestCount },
+      { id: 'leaderboard', label: 'Top 10 Global', icon: Trophy },
+      { id: 'profile', label: 'Profil', icon: User },
+    ];
 
-  const userInitial = (profile?.username?.trim()?.[0] ?? 'P').toUpperCase();
+  const isUrgentTimer =
+    gameMode !== 'ranked_sprint' &&
+    !(gameMode === 'zen_practice' && zenUnlimited) &&
+    timeLeftMs <= 5000;
 
   return (
-    <div className={`min-h-screen transition-colors duration-200 ${bgMain}`}>
+    <div className={`min-h-screen transition-colors duration-300 ${bgMain}`}>
       {/* TOAST NOTIFICATION */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-semibold shadow-lg border border-slate-700">
+        <div className="fixed bottom-5 left-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-semibold shadow-xl border border-slate-700 animate-toast-in">
           {toast}
         </div>
       )}
@@ -724,16 +773,16 @@ export default function App() {
       {/* TOP NAVIGATION BAR */}
       {screen !== 'playing' && screen !== 'countdown' && (
         <header
-          className={`sticky top-0 z-30 backdrop-blur-md border-b ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
+          className={`sticky top-0 z-30 backdrop-blur-md border-b transition-colors duration-300 ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
             }`}
         >
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
             {/* Brand Left */}
             <button
               onClick={() => setScreen('home')}
-              className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0"
+              className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0 active:scale-95 transition-transform"
             >
-              <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 group-hover:-rotate-3 transition-transform duration-200">
                 <Zap className="w-5 h-5 fill-white" />
               </div>
               <div>
@@ -779,19 +828,19 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => setScreen(item.id)}
-                    className={`relative px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${active
-                        ? darkMode
-                          ? 'bg-slate-800 text-indigo-400 shadow-xs'
-                          : 'bg-white text-indigo-600 shadow-xs'
-                        : darkMode
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-slate-600 hover:text-slate-900'
+                    className={`relative px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer ${active
+                      ? darkMode
+                        ? 'bg-slate-800 text-indigo-400 shadow-xs'
+                        : 'bg-white text-indigo-600 shadow-xs'
+                      : darkMode
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
                       }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     <span>{item.label}</span>
                     {item.badge && item.badge > 0 ? (
-                      <span className="ml-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">
+                      <span className="ml-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
                         {item.badge}
                       </span>
                     ) : null}
@@ -804,9 +853,9 @@ export default function App() {
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 onClick={() => setScreen('profile')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${darkMode
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
+                className={`tactile-press flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${darkMode
+                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                  : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
                   }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -817,7 +866,7 @@ export default function App() {
 
               <button
                 onClick={() => setMuted((m) => !m)}
-                className={`p-2 rounded-xl border transition cursor-pointer ${pillInactive}`}
+                className={`tactile-press p-2 rounded-xl border cursor-pointer ${pillInactive}`}
                 title={muted ? 'Nyalakan Suara' : 'Matikan Suara'}
               >
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -825,7 +874,7 @@ export default function App() {
 
               <button
                 onClick={() => setDarkMode((d) => !d)}
-                className={`p-2 rounded-xl border transition cursor-pointer ${pillInactive}`}
+                className={`tactile-press p-2 rounded-xl border cursor-pointer ${pillInactive}`}
                 title="Ubah Tema"
               >
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -845,17 +894,17 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setScreen(item.id)}
-                  className={`relative py-1.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${active
-                      ? darkMode
-                        ? 'bg-indigo-500/20 text-indigo-300'
-                        : 'bg-indigo-50 text-indigo-600'
-                      : mutedCls
+                  className={`relative py-1.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${active
+                    ? darkMode
+                      ? 'bg-indigo-500/20 text-indigo-300'
+                      : 'bg-indigo-50 text-indigo-600'
+                    : mutedCls
                     }`}
                 >
                   <Icon className="w-4 h-4" />
                   <span className="truncate max-w-full">{item.id === 'leaderboard' ? 'Top 10' : item.label}</span>
                   {item.badge && item.badge > 0 ? (
-                    <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500" />
+                    <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500 animate-ping" />
                   ) : null}
                 </button>
               );
@@ -868,23 +917,18 @@ export default function App() {
       <main className="max-w-4xl mx-auto px-4 py-6">
         {/* ================= SCREEN 1: HOME LOBBY ================= */}
         {screen === 'home' && (
-          <div className="space-y-5">
-            {/* Greeting & Quick Sync Card (Style Gambar 1) */}
+          <div key="screen-home" className="space-y-5">
+            {/* Greeting & Quick Sync Card */}
             <div
-              className={`rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
+              className={`stagger-1 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                {profile?.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt="Avatar"
-                    className="w-12 h-12 rounded-2xl object-cover shrink-0 shadow-xs"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-extrabold text-xl flex items-center justify-center shrink-0 shadow-xs">
-                    {userInitial}
-                  </div>
-                )}
+                <UserAvatar
+                  src={profile?.avatarUrl}
+                  name={profile?.username}
+                  sizeClass="w-12 h-12 rounded-2xl shadow-xs"
+                  textClass="text-xl"
+                />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-extrabold text-base sm:text-lg truncate">
@@ -914,9 +958,9 @@ export default function App() {
                 <button
                   onClick={() => void loginWithGoogle()}
                   disabled={!isOnline}
-                  className={`px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 transition cursor-pointer disabled:opacity-50 ${darkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
+                  className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${darkMode
+                    ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
                     }`}
                 >
                   <Cloud className="w-4 h-4 text-indigo-500" />
@@ -925,8 +969,8 @@ export default function App() {
               ) : (
                 <div
                   className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${darkMode
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     }`}
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -936,7 +980,7 @@ export default function App() {
             </div>
 
             {/* SECTION 1: PILIH MODE PERMAINAN */}
-            <section className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+            <section className={`stagger-2 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -984,34 +1028,34 @@ export default function App() {
                     <button
                       key={m.id}
                       onClick={() => setGameMode(m.id)}
-                      className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer flex flex-col justify-between ${active
-                          ? darkMode
-                            ? 'border-indigo-500 bg-indigo-500/10'
-                            : 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : darkMode
-                            ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
-                            : 'border-slate-200/80 bg-white hover:border-slate-300'
+                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer flex flex-col justify-between ${active
+                        ? darkMode
+                          ? 'border-indigo-500 bg-indigo-500/10'
+                          : 'border-indigo-600 bg-indigo-50/50 shadow-sm'
+                        : darkMode
+                          ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                          : 'border-slate-200/80 bg-white hover:border-slate-300'
                         }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${active
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : darkMode
-                                ? 'bg-slate-800 text-slate-300'
-                                : 'bg-slate-100 text-slate-600'
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-200 ${active
+                            ? 'bg-indigo-600 text-white shadow-xs scale-105'
+                            : darkMode
+                              ? 'bg-slate-800 text-slate-300'
+                              : 'bg-slate-100 text-slate-600'
                             }`}
                         >
                           <Icon className="w-4 h-4" />
                         </div>
                         <span
                           className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${m.isRanked
-                              ? darkMode
-                                ? 'bg-amber-500/20 text-amber-300'
-                                : 'bg-amber-100/90 text-amber-700'
-                              : darkMode
-                                ? 'bg-sky-500/20 text-sky-300'
-                                : 'bg-sky-100 text-sky-700'
+                            ? darkMode
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-amber-100/90 text-amber-700'
+                            : darkMode
+                              ? 'bg-sky-500/20 text-sky-300'
+                              : 'bg-sky-100 text-sky-700'
                             }`}
                         >
                           {m.badge}
@@ -1036,9 +1080,9 @@ export default function App() {
                         <button
                           key={sec}
                           onClick={() => setTimedPresetSec(sec)}
-                          className={`px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums transition cursor-pointer ${timedPresetSec === sec
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : pillInactive
+                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${timedPresetSec === sec
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : pillInactive
                             }`}
                         >
                           {sec} Detik
@@ -1056,9 +1100,9 @@ export default function App() {
                         <button
                           key={q}
                           onClick={() => setSprintTargetQ(q)}
-                          className={`px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums transition cursor-pointer ${sprintTargetQ === q
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : pillInactive
+                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${sprintTargetQ === q
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : pillInactive
                             }`}
                         >
                           {q} Soal
@@ -1106,7 +1150,7 @@ export default function App() {
             </section>
 
             {/* SECTION 2: TINGKAT KESULITAN & BOBOT SKOR */}
-            <section className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+            <section className={`stagger-3 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -1137,11 +1181,11 @@ export default function App() {
                           });
                         }
                       }}
-                      className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer ${active
-                          ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight}`
-                          : darkMode
-                            ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
-                            : 'border-slate-200/80 bg-white hover:border-slate-300'
+                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer ${active
+                        ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight} shadow-sm`
+                        : darkMode
+                          ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                          : 'border-slate-200/80 bg-white hover:border-slate-300'
                         }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -1165,8 +1209,8 @@ export default function App() {
               </div>
             </section>
 
-            {/* SECTION 3: JENIS OPERASI SOAL (KARTU TERPISAH + IKON SIMBOL) */}
-            <section className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+            {/* SECTION 3: JENIS OPERASI SOAL */}
+            <section className={`stagger-4 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -1184,19 +1228,19 @@ export default function App() {
                     <button
                       key={op.id}
                       onClick={() => toggleOperation(op.id)}
-                      className={`pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 transition cursor-pointer ${active
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                          : darkMode
-                            ? 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
+                      className={`tactile-press pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : darkMode
+                          ? 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
                         }`}
                     >
                       <span
                         className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${active
-                            ? 'bg-white/20 text-white'
-                            : darkMode
-                              ? 'bg-slate-800 text-slate-300'
-                              : 'bg-slate-200/80 text-slate-700'
+                          ? 'bg-white/20 text-white'
+                          : darkMode
+                            ? 'bg-slate-800 text-slate-300'
+                            : 'bg-slate-200/80 text-slate-700'
                           }`}
                       >
                         {op.id === 'mixed' ? <Sparkles className="w-3.5 h-3.5" /> : op.symbol}
@@ -1213,19 +1257,19 @@ export default function App() {
                       <button
                         key={op.id}
                         onClick={() => toggleOperation(op.id)}
-                        className={`pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 transition cursor-pointer ${active
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                            : darkMode
-                              ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
-                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
+                        className={`tactile-press animate-screen-in pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${active
+                          ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                          : darkMode
+                            ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
+                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
                           }`}
                       >
                         <span
                           className={`min-w-6 h-6 px-1 rounded-lg flex items-center justify-center text-[11px] font-extrabold ${active
-                              ? 'bg-white/20 text-white'
-                              : darkMode
-                                ? 'bg-rose-500/20 text-rose-300'
-                                : 'bg-rose-200/70 text-rose-800'
+                            ? 'bg-white/20 text-white'
+                            : darkMode
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-rose-200/70 text-rose-800'
                             }`}
                         >
                           {op.symbol}
@@ -1240,7 +1284,7 @@ export default function App() {
             {/* TOMBOL START UTAMA */}
             <button
               onClick={handleStartRush}
-              className="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:translate-y-0.5 text-white font-extrabold text-lg shadow-lg shadow-indigo-600/25 border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 transition cursor-pointer"
+              className="stagger-4 tactile-press animate-cta-glow w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-lg border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 cursor-pointer"
             >
               <Play className="w-5 h-5 fill-white" />
               Mulai Rush Sekarang!
@@ -1262,17 +1306,18 @@ export default function App() {
         {/* ================= SCREEN 2: COUNTDOWN 3-2-1-MULAI ================= */}
         {screen === 'countdown' && (
           <div className="min-h-[70vh] flex flex-col items-center justify-center text-center">
-            <div className={`text-sm font-bold uppercase tracking-widest mb-4 ${mutedCls}`}>
+            <div className={`text-sm font-bold uppercase tracking-widest mb-4 animate-screen-in ${mutedCls}`}>
               Siapkan Jarimu di Keyboard!
             </div>
             <div
               key={String(countdownStep)}
-              className="text-7xl sm:text-8xl font-extrabold text-indigo-600 animate-bounce tabular-nums"
+              className={`text-7xl sm:text-9xl font-extrabold animate-countdown-pop tabular-nums ${countdownStep === 'GO' ? 'text-emerald-500' : 'text-indigo-600'
+                }`}
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {countdownStep === 'GO' ? 'MULAI!' : countdownStep}
             </div>
-            <div className={`mt-6 text-xs font-medium ${mutedCls}`}>
+            <div className={`mt-6 text-xs font-semibold px-3.5 py-1.5 rounded-full border ${cardCls} ${mutedCls}`}>
               {DIFFICULTY_META[difficulty].name} · {getCurrentModeKey().replace('_', ' ').toUpperCase()}
             </div>
           </div>
@@ -1280,7 +1325,7 @@ export default function App() {
 
         {/* ================= SCREEN 3: LIVE GAMEPLAY ================= */}
         {screen === 'playing' && currentQ && (
-          <div className="max-w-xl mx-auto pt-1 space-y-4">
+          <div key="screen-playing" className="max-w-xl mx-auto pt-1 space-y-4 animate-screen-in">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
@@ -1290,8 +1335,9 @@ export default function App() {
                   {DIFFICULTY_META[difficulty].name}
                 </span>
                 <span
-                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
-                    }`}
+                  key={streak}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${streak > 0 ? 'animate-streak-pop' : ''
+                    } ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'}`}
                 >
                   <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> {streak}x
                 </span>
@@ -1307,11 +1353,7 @@ export default function App() {
                         : 'Sisa Waktu'}
                   </div>
                   <div
-                    className={`text-lg font-extrabold tabular-nums leading-none ${gameMode !== 'ranked_sprint' &&
-                        !(gameMode === 'zen_practice' && zenUnlimited) &&
-                        timeLeftMs <= 5000
-                        ? 'text-rose-500'
-                        : ''
+                    className={`text-lg font-extrabold tabular-nums leading-none ${isUrgentTimer ? 'text-rose-500 animate-urgent-pulse' : ''
                       }`}
                   >
                     {gameMode === 'ranked_sprint' || (gameMode === 'zen_practice' && zenUnlimited)
@@ -1322,7 +1364,7 @@ export default function App() {
 
                 <button
                   onClick={() => void finishGame()}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${pillInactive}`}
+                  className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${pillInactive}`}
                 >
                   Selesai
                 </button>
@@ -1331,7 +1373,7 @@ export default function App() {
 
             <div className={`h-2 w-full rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div
-                className={`h-full transition-all duration-100 rounded-full ${gameMode === 'ranked_timed' && timeLeftMs <= 5000 ? 'bg-rose-500' : 'bg-indigo-600'
+                className={`h-full transition-all duration-100 rounded-full ${isUrgentTimer ? 'bg-rose-500' : 'bg-indigo-600'
                   }`}
                 style={{
                   width:
@@ -1346,16 +1388,27 @@ export default function App() {
               />
             </div>
 
+            {/* Question Card with Shake & Floating Score Popup */}
             <div
-              className={`rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${flashState === 'correct'
-                  ? 'border-emerald-500 bg-emerald-500/5'
-                  : flashState === 'wrong'
-                    ? 'border-rose-500 bg-rose-500/10'
-                    : darkMode
-                      ? 'border-slate-800'
-                      : 'border-slate-200'
+              className={`relative rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${flashState === 'correct'
+                ? 'border-emerald-500 bg-emerald-500/5'
+                : flashState === 'wrong'
+                  ? 'border-rose-500 bg-rose-500/10 animate-shake'
+                  : darkMode
+                    ? 'border-slate-800'
+                    : 'border-slate-200'
                 }`}
             >
+              {/* Floating +Poin Popup */}
+              {floatingPts && (
+                <div
+                  key={floatingPts.id}
+                  className="pointer-events-none absolute top-4 right-6 text-sm sm:text-base font-extrabold text-emerald-500 tabular-nums animate-float-score"
+                >
+                  +{floatingPts.value.toLocaleString('id-ID')}
+                </div>
+              )}
+
               <div className="flex items-center justify-between text-xs mb-3">
                 <span className={`font-bold tabular-nums ${mutedCls}`}>
                   {prevLog ? (
@@ -1379,15 +1432,17 @@ export default function App() {
                 )}
               </div>
 
+              {/* Persamaan Besar (Keyed by ID -> smooth pop tiap ganti soal) */}
               <div
-                className="text-center text-4xl sm:text-5xl font-extrabold tracking-tight my-4 tabular-nums select-none"
+                key={currentQ.id}
+                className="text-center text-4xl sm:text-5xl font-extrabold tracking-tight my-4 tabular-nums select-none animate-question-in"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 {currentQ.display}
               </div>
 
               {currentQ.isDecimal && (
-                <div className="text-center mb-3">
+                <div className="text-center mb-3 animate-question-in">
                   <span
                     className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
                       }`}
@@ -1410,9 +1465,9 @@ export default function App() {
                   onChange={(e) => handleAnswerChange(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder={isSkipCooldown ? 'Cooldown 0,8d...' : 'Ketik jawaban...'}
-                  className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition ${darkMode
-                      ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
-                      : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
+                  className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition-all duration-150 ${darkMode
+                    ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
+                    : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
                     }`}
                 />
 
@@ -1420,11 +1475,11 @@ export default function App() {
                   type="button"
                   onPointerDown={handleSkipPointerDown}
                   disabled={isSkipCooldown}
-                  className={`px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 transition cursor-pointer ${isSkipCooldown
-                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
-                      : darkMode
-                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-rose-500 hover:text-rose-400'
-                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
+                  className={`tactile-press px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 cursor-pointer ${isSkipCooldown
+                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
+                    : darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-rose-500 hover:text-rose-400'
+                      : 'bg-slate-100 border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
                     }`}
                 >
                   <SkipForward className="w-4 h-4 mb-0.5" />
@@ -1442,8 +1497,8 @@ export default function App() {
 
         {/* ================= SCREEN 4: RESULT & PER-QUESTION TELEMETRY ================= */}
         {screen === 'result' && lastSummary && (
-          <div className="space-y-4">
-            <div className={`rounded-3xl border p-6 text-center ${cardCls}`}>
+          <div key="screen-result" className="space-y-4">
+            <div className={`stagger-1 rounded-3xl border p-6 text-center ${cardCls}`}>
               <div
                 className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
                   }`}
@@ -1455,7 +1510,7 @@ export default function App() {
                 className="text-5xl sm:text-6xl font-extrabold text-indigo-600 my-1 tabular-nums"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                {lastSummary.finalPureScore.toLocaleString('id-ID')}
+                {displayFinalScore.toLocaleString('id-ID')}
               </div>
 
               {lastSummary.accuracyPct < 75 && gameMode !== 'zen_practice' && (
@@ -1477,21 +1532,21 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-3 gap-2.5 mt-6">
-                <div className={`p-3 rounded-2xl border ${subCardCls}`}>
+                <div className={`stagger-2 p-3 rounded-2xl border ${subCardCls}`}>
                   <Target className="w-4 h-4 mx-auto text-emerald-500 mb-1" />
                   <div className="text-lg font-extrabold tabular-nums">{lastSummary.accuracyPct}%</div>
                   <div className={`text-[11px] ${mutedCls}`}>
                     {lastSummary.correctCount} Benar · {lastSummary.wrongOrSkippedCount} Lewat
                   </div>
                 </div>
-                <div className={`p-3 rounded-2xl border ${subCardCls}`}>
+                <div className={`stagger-3 p-3 rounded-2xl border ${subCardCls}`}>
                   <Clock className="w-4 h-4 mx-auto text-blue-500 mb-1" />
                   <div className="text-lg font-extrabold tabular-nums">
                     {(lastSummary.avgTimePerQuestionMs / 1000).toFixed(2)}d
                   </div>
                   <div className={`text-[11px] ${mutedCls}`}>Rata-rata / soal</div>
                 </div>
-                <div className={`p-3 rounded-2xl border ${subCardCls}`}>
+                <div className={`stagger-4 p-3 rounded-2xl border ${subCardCls}`}>
                   <Zap className="w-4 h-4 mx-auto text-violet-500 mb-1" />
                   <div className="text-lg font-extrabold tabular-nums">
                     {(lastSummary.totalTimeMs / 1000).toFixed(1)}d
@@ -1503,20 +1558,20 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2.5 mt-6">
                 <button
                   onClick={handleStartRush}
-                  className="py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="tactile-press py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800"
                 >
                   <RotateCcw className="w-4 h-4" /> Main Lagi
                 </button>
                 <button
                   onClick={() => setScreen('home')}
-                  className={`py-3.5 rounded-2xl font-bold text-sm border cursor-pointer ${pillInactive}`}
+                  className={`tactile-press py-3.5 rounded-2xl font-bold text-sm border cursor-pointer ${pillInactive}`}
                 >
                   Ubah Pengaturan
                 </button>
               </div>
             </div>
 
-            <div className={`rounded-3xl border p-5 ${cardCls}`}>
+            <div className={`stagger-2 rounded-3xl border p-5 ${cardCls}`}>
               <div className="font-bold text-sm mb-3 flex items-center justify-between">
                 <span>Rincian Waktu Setiap Soal ({lastLogs.length})</span>
                 <span className={`text-xs font-normal ${mutedCls}`}>Tersimpan di memori lokal</span>
@@ -1546,12 +1601,12 @@ export default function App() {
                         </span>
                         <span
                           className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${log.isCorrect
-                              ? darkMode
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : 'bg-emerald-100 text-emerald-700'
-                              : darkMode
-                                ? 'bg-rose-500/20 text-rose-300'
-                                : 'bg-rose-100 text-rose-700'
+                            ? darkMode
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-emerald-100 text-emerald-700'
+                            : darkMode
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-rose-100 text-rose-700'
                             }`}
                         >
                           {log.isCorrect ? `+${log.pointsEarned}` : '0 pts'}
@@ -1567,7 +1622,7 @@ export default function App() {
 
         {/* ================= SCREEN 5: MISI HARIAN & MINGGUAN ================= */}
         {screen === 'quests' && profile && (
-          <div className="space-y-4">
+          <div key="screen-quests" className="space-y-4 animate-screen-in">
             <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
@@ -1580,8 +1635,8 @@ export default function App() {
                 </div>
                 <div
                   className={`px-3.5 py-2 rounded-2xl border text-xs font-extrabold tabular-nums ${darkMode
-                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                      : 'bg-amber-50 border-amber-200 text-amber-700'
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                    : 'bg-amber-50 border-amber-200 text-amber-700'
                     }`}
                 >
                   Lv.{levelInfo.level} · {profile.questXp.toLocaleString('id-ID')} XP
@@ -1621,7 +1676,7 @@ export default function App() {
                         const ready = progress >= q.target && !st?.claimedLocal;
                         const claimed = Boolean(st?.claimedLocal);
                         return (
-                          <div key={q.id} className={`p-4 rounded-2xl border ${subCardCls}`}>
+                          <div key={q.id} className={`p-4 rounded-2xl border transition-all ${subCardCls}`}>
                             <div className="flex items-center justify-between gap-3">
                               <div>
                                 <div className="font-bold text-sm">{q.title}</div>
@@ -1640,7 +1695,7 @@ export default function App() {
                                 <button
                                   onClick={() => void handleClaimQuest(q.id, q.type, q.xpReward)}
                                   disabled={profile.clockTampered}
-                                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
+                                  className="tactile-press px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
                                 >
                                   Klaim +{q.xpReward} XP
                                 </button>
@@ -1653,7 +1708,8 @@ export default function App() {
                                 }`}
                             >
                               <div
-                                className={`h-full rounded-full transition-all ${claimed ? 'bg-emerald-500' : 'bg-indigo-600'}`}
+                                className={`h-full rounded-full transition-all duration-500 ease-out ${claimed ? 'bg-emerald-500' : 'bg-indigo-600'
+                                  }`}
                                 style={{ width: `${Math.min(100, (progress / q.target) * 100)}%` }}
                               />
                             </div>
@@ -1670,7 +1726,7 @@ export default function App() {
 
         {/* ================= SCREEN 6: TOP 10 GLOBAL LEADERBOARD ================= */}
         {screen === 'leaderboard' && (
-          <div className="space-y-4">
+          <div key="screen-leaderboard" className="space-y-4 animate-screen-in">
             <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="mb-4">
                 <h2 className="text-xl font-extrabold flex items-center gap-2">
@@ -1687,7 +1743,7 @@ export default function App() {
                     <button
                       key={m.key}
                       onClick={() => setLbModeKey(m.key)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${lbModeKey === m.key ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${lbModeKey === m.key ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
                         }`}
                     >
                       {m.label}
@@ -1699,11 +1755,11 @@ export default function App() {
                     <button
                       key={d}
                       onClick={() => setLbDifficulty(d)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${lbDifficulty === d
-                          ? darkMode
-                            ? 'bg-white text-slate-900 border-white'
-                            : 'bg-slate-900 text-white border-slate-900'
-                          : pillInactive
+                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${lbDifficulty === d
+                        ? darkMode
+                          ? 'bg-white text-slate-900 border-white'
+                          : 'bg-slate-900 text-white border-slate-900'
+                        : pillInactive
                         }`}
                     >
                       {DIFFICULTY_META[d].name}
@@ -1718,7 +1774,7 @@ export default function App() {
                   Mode Offline aktif. Hubungkan internet untuk melihat Top 10 Global.
                 </div>
               ) : lbLoading ? (
-                <div className={`py-10 text-center text-sm ${mutedCls}`}>Memuat papan peringkat...</div>
+                <div className={`py-10 text-center text-sm animate-pulse ${mutedCls}`}>Memuat papan peringkat...</div>
               ) : lbEntries.length === 0 ? (
                 <div className={`py-10 text-center text-sm ${mutedCls}`}>
                   Belum ada rekor di kategori ini. Jadilah peringkat #1 sekarang!
@@ -1730,29 +1786,28 @@ export default function App() {
                     return (
                       <div
                         key={`${row.user_id}_${row.global_rank}`}
-                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl ${isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
+                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
                           }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={`w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${row.global_rank === 1
-                                ? 'bg-amber-400 text-slate-950'
-                                : row.global_rank === 2
-                                  ? 'bg-slate-300 text-slate-900'
-                                  : row.global_rank === 3
-                                    ? 'bg-amber-700 text-white'
-                                    : pillInactive
+                              ? 'bg-amber-400 text-slate-950 shadow-xs'
+                              : row.global_rank === 2
+                                ? 'bg-slate-300 text-slate-900'
+                                : row.global_rank === 3
+                                  ? 'bg-amber-700 text-white'
+                                  : pillInactive
                               }`}
                           >
                             #{row.global_rank}
                           </div>
-                          {row.avatar_url ? (
-                            <img src={row.avatar_url} alt="" className="w-8 h-8 rounded-xl object-cover shrink-0" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0">
-                              <User className="w-4 h-4" />
-                            </div>
-                          )}
+                          <UserAvatar
+                            src={row.avatar_url}
+                            name={row.username}
+                            sizeClass="w-8 h-8 rounded-xl"
+                            textClass="text-xs"
+                          />
                           <div className="min-w-0">
                             <div className="font-bold text-sm truncate flex items-center gap-1.5">
                               {row.username}
@@ -1782,17 +1837,16 @@ export default function App() {
 
         {/* ================= SCREEN 7: USER PROFILE, HISTORY & SETTINGS ================= */}
         {screen === 'profile' && profile && (
-          <div className="space-y-4">
+          <div key="screen-profile" className="space-y-4 animate-screen-in">
             <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  {profile.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt="Avatar" className="w-14 h-14 rounded-2xl object-cover shrink-0" />
-                  ) : (
-                    <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white font-extrabold text-2xl flex items-center justify-center shrink-0">
-                      {userInitial}
-                    </div>
-                  )}
+                  <UserAvatar
+                    src={profile.avatarUrl}
+                    name={profile.username}
+                    sizeClass="w-14 h-14 rounded-2xl"
+                    textClass="text-2xl"
+                  />
                   <div className="min-w-0">
                     <div className="font-extrabold text-lg truncate">{profile.username}</div>
                     <div className="text-xs font-bold text-indigo-500">
@@ -1804,7 +1858,7 @@ export default function App() {
                 {!profile.userId && isOnline && (
                   <button
                     onClick={() => void loginWithGoogle()}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                    className="tactile-press px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
                     Login Google
                   </button>
@@ -1820,7 +1874,7 @@ export default function App() {
                 </div>
                 <div className={`h-2.5 w-full rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
                   <div
-                    className="h-full bg-amber-500 rounded-full transition-all"
+                    className="h-full bg-amber-500 rounded-full transition-all duration-500 ease-out"
                     style={{ width: `${Math.min(100, (levelInfo.currentLevelXp / levelInfo.nextLevelXp) * 100)}%` }}
                   />
                 </div>
@@ -1856,7 +1910,7 @@ export default function App() {
                   <button
                     key={tab.id}
                     onClick={() => setProfileTab(tab.id)}
-                    className={`py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                    className={`tactile-press py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
                       }`}
                   >
                     <Icon className="w-4 h-4" /> {tab.label}
@@ -1866,7 +1920,7 @@ export default function App() {
             </div>
 
             {profileTab === 'history' && (
-              <div className={`rounded-3xl border p-5 ${cardCls}`}>
+              <div key="tab-history" className={`rounded-3xl border p-5 animate-screen-in ${cardCls}`}>
                 <h3 className="font-extrabold text-sm mb-3">30 Permainan Terakhir (Memori Lokal)</h3>
                 {recentSessions.length === 0 ? (
                   <div className={`text-sm py-8 text-center ${mutedCls}`}>Belum ada riwayat permainan.</div>
@@ -1898,7 +1952,7 @@ export default function App() {
             )}
 
             {profileTab === 'settings' && (
-              <div className={`rounded-3xl border p-5 space-y-5 ${cardCls}`}>
+              <div key="tab-settings" className={`rounded-3xl border p-5 space-y-5 animate-screen-in ${cardCls}`}>
                 <div className="space-y-3">
                   <h3 className="font-extrabold text-sm">Edit Nama & Bio (Otomatis Terfilter)</h3>
                   <div>
@@ -1928,7 +1982,7 @@ export default function App() {
                   {profileError && <div className="text-xs font-bold text-rose-500">{profileError}</div>}
                   <button
                     onClick={() => void handleSaveProfile()}
-                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                    className="tactile-press px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                   >
                     Simpan Perubahan
                   </button>
@@ -1940,7 +1994,7 @@ export default function App() {
                     {profile.userId && (
                       <button
                         onClick={() => void handleLogout()}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${pillInactive}`}
+                        className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${pillInactive}`}
                       >
                         <LogOut className="w-4 h-4" /> Keluar (Bersihkan Lokal)
                       </button>
@@ -1948,9 +2002,9 @@ export default function App() {
 
                     <button
                       onClick={() => void handleResetLocal()}
-                      className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
-                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                          : 'border-amber-300 bg-amber-50 text-amber-700'
+                      className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                        : 'border-amber-300 bg-amber-50 text-amber-700'
                         }`}
                     >
                       <RotateCcw className="w-4 h-4" /> Reset Data Lokal
@@ -1959,9 +2013,9 @@ export default function App() {
                     {profile.userId && (
                       <button
                         onClick={() => void handleDeleteAccount()}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
-                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                            : 'border-rose-300 bg-rose-50 text-rose-700'
+                        className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
+                          ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                          : 'border-rose-300 bg-rose-50 text-rose-700'
                           }`}
                       >
                         <Trash2 className="w-4 h-4" /> Hapus Akun & Data Cloud
