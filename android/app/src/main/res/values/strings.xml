@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MathRush</string>
+    <string name="title_activity_main">MathRush</string>
+    <string name="package_name">nekos.dev.mathrush</string>
+    <string name="custom_url_scheme">nekos.dev.mathrush</string>
+</resources>

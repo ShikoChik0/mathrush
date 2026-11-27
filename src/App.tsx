@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef, useCallback, type PointerEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   Zap,
   Play,
@@ -461,6 +464,32 @@ export default function App() {
       clearInterval(countdownClock);
     };
   }, [refreshLocalData, showToast]);
+
+  // Sinkronkan warna Status Bar Android dengan tema Gelap/Terang
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    void StatusBar.setStyle({ style: darkMode ? Style.Dark : Style.Light }).catch(() => {});
+    void StatusBar.setBackgroundColor({ color: darkMode ? '#020617' : '#FFFFFF' }).catch(() => {});
+  }, [darkMode]);
+
+  // Tangani tombol Back Android agar tidak langsung keluar paksa
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const listenerPromise = CapacitorApp.addListener('backButton', () => {
+      if (screen === 'playing' || screen === 'countdown') {
+        showToast('Tekan tombol "Selesai" di kanan atas untuk mengakhiri sesi.');
+        return;
+      }
+      if (screen !== 'home') {
+        setScreen('home');
+        return;
+      }
+      void CapacitorApp.exitApp();
+    });
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, [screen, showToast]);
 
   // === LOAD TOP 10 LEADERBOARD ===
   useEffect(() => {
@@ -1039,12 +1068,27 @@ export default function App() {
     }
   };
 
+  const handleGoogleLoginClick = async () => {
+    try {
+      await loginWithGoogle();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Login Google dibatalkan atau gagal.';
+      showToast(msg);
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
     };
   }, []);
+
+  const toastBanner = toast ? (
+    <div className="fixed bottom-5 left-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-semibold shadow-xl border border-slate-700 animate-toast-in">
+      {toast}
+    </div>
+  ) : null;
 
   // Tampilkan layar polos ringan saat membaca profil lokal (<50ms) agar WelcomeGate tidak berkedip
   if (!isInitReady) {
@@ -1060,17 +1104,20 @@ export default function App() {
   // === LAYAR PEMBUKA: PILIH GOOGLE ATAU TAMU ===
   if (!hasOnboarded && !profile?.userId) {
     return (
-      <WelcomeGate
-        darkMode={darkMode}
-        isOnline={isOnline}
-        pendingChallenge={pendingChallenge}
-        onLoginGoogle={() => void loginWithGoogle()}
-        onContinueGuest={() => {
-          localStorage.setItem('mr_onboarded', '1');
-          setHasOnboarded(true);
-          if (pendingChallenge) setScreen('challenges');
-        }}
-      />
+      <>
+        {toastBanner}
+        <WelcomeGate
+          darkMode={darkMode}
+          isOnline={isOnline}
+          pendingChallenge={pendingChallenge}
+          onLoginGoogle={() => void handleGoogleLoginClick()}
+          onContinueGuest={() => {
+            localStorage.setItem('mr_onboarded', '1');
+            setHasOnboarded(true);
+            if (pendingChallenge) setScreen('challenges');
+          }}
+        />
+      </>
     );
   }
 
@@ -1129,16 +1176,12 @@ export default function App() {
   return (
     <div className={`min-h-screen transition-colors duration-300 ${bgMain}`}>
       {/* TOAST NOTIFICATION */}
-      {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-semibold shadow-xl border border-slate-700 animate-toast-in">
-          {toast}
-        </div>
-      )}
+      {toastBanner}
 
       {/* TOP NAVIGATION BAR (5 TAB RAPI) */}
       {screen !== 'playing' && screen !== 'countdown' && (
         <header
-          className={`sticky top-0 z-30 backdrop-blur-md border-b transition-colors duration-300 ${
+          className={`sticky top-0 z-30 safe-area-top backdrop-blur-md border-b transition-colors duration-300 ${
             darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
           }`}
         >
@@ -1353,7 +1396,7 @@ export default function App() {
 
               {!profile?.userId ? (
                 <button
-                  onClick={() => void loginWithGoogle()}
+                  onClick={() => void handleGoogleLoginClick()}
                   disabled={!isOnline}
                   className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${
                     darkMode
@@ -2374,7 +2417,7 @@ export default function App() {
                 </div>
                 {!profile.userId && isOnline && (
                   <button
-                    onClick={() => void loginWithGoogle()}
+                    onClick={() => void handleGoogleLoginClick()}
                     className="tactile-press px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
                     Login Google

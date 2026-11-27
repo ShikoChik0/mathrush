@@ -61,9 +61,11 @@ export function encodeChallengePayload(payload: FriendChallengePayload): string 
   return toBase64Url(JSON.stringify(compact));
 }
 
+const PUBLIC_SHARE_ORIGIN = 'https://mathrush.nekos.my.id';
+
 export function buildChallengeShareUrl(payload: FriendChallengePayload): string {
   const code = encodeChallengePayload(payload);
-  return `${window.location.origin}/?c=${code}`;
+  return `${PUBLIC_SHARE_ORIGIN}/?c=${code}`;
 }
 
 export function decodeChallengeCode(rawInput: string): FriendChallengePayload | null {

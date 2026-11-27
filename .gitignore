@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 *.env
+*.keystore
+*.jks
+android/app/release/
+android/app/build/

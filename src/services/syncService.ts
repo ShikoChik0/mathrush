@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   localDb,
@@ -22,11 +24,47 @@ export interface LeaderboardEntry {
   global_rank: number;
 }
 
+let socialLoginReady = false;
+
 export async function loginWithGoogle(): Promise<void> {
   if (!supabase) {
     alert('Konfigurasi Supabase belum tersedia di file .env');
     return;
   }
+
+  // Jalur Native Android APK (Popup Account Picker khas aplikasi Play Store)
+  if (Capacitor.isNativePlatform()) {
+    const webClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined;
+    if (!webClientId) {
+      throw new Error('VITE_GOOGLE_WEB_CLIENT_ID belum diisi di file .env sebelum build APK.');
+    }
+
+    if (!socialLoginReady) {
+      await SocialLogin.initialize({
+        google: { webClientId },
+      });
+      socialLoginReady = true;
+    }
+
+    const res = await SocialLogin.login({
+      provider: 'google',
+      options: {},
+    });
+
+    const idToken = (res.result as { idToken?: string | null })?.idToken;
+    if (!idToken) {
+      throw new Error('Gagal mendapatkan token autentikasi dari Google.');
+    }
+
+    const { error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+    });
+    if (error) throw error;
+    return;
+  }
+
+  // Jalur Web Browser (tetap sama seperti sebelumnya)
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -37,6 +75,9 @@ export async function loginWithGoogle(): Promise<void> {
 }
 
 export async function logoutAndClearLocal(): Promise<LocalProfile> {
+  if (Capacitor.isNativePlatform()) {
+    await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+  }
   if (supabase) {
     await supabase.auth.signOut();
   }
