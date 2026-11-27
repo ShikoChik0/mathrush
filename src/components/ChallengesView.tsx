@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Swords,
   Award,
@@ -56,6 +56,10 @@ export function ChallengesView({
   onAcceptFriendDuel,
 }: ChallengesViewProps) {
   const [subTab, setSubTab] = useState<'duel' | 'quests'>(initialSubTab);
+
+  useEffect(() => {
+    if (pendingChallenge) setSubTab('duel');
+  }, [pendingChallenge]);
   const [duelDiff, setDuelDiff] = useState<Difficulty>('medium');
   const [duelCount, setDuelCount] = useState<number>(10);
   const [pasteInput, setPasteInput] = useState<string>('');

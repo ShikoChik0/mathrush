@@ -198,6 +198,7 @@ const LEADERBOARD_MODES = [
 ];
 
 const PENDING_CHALLENGE_KEY = 'mr_pending_challenge';
+const HANDLED_LAUNCH_URL_KEY = 'mr_handled_launch_url';
 const TRICK_DRILL_COUNT = 5;
 
 export default function App() {
@@ -275,6 +276,7 @@ export default function App() {
   const lastTickSecRef = useRef<number>(-1);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countdownTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Ref untuk konfigurasi sesi yang sedang aktif (mengatasi async state pada countdown)
   const sessionRunRef = useRef<{
@@ -295,6 +297,34 @@ export default function App() {
     targetCount: 0,
   });
 
+  const clearActiveSessionTimers = useCallback(() => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    if (cooldownTimerRef.current) {
+      clearTimeout(cooldownTimerRef.current);
+      cooldownTimerRef.current = null;
+    }
+    for (const id of countdownTimersRef.current) clearTimeout(id);
+    countdownTimersRef.current = [];
+  }, []);
+
+  const applyChallengeCode = useCallback(
+    (rawCode: string): boolean => {
+      const decoded = decodeChallengeCode(rawCode);
+      if (!decoded) return false;
+      clearActiveSessionTimers();
+      sessionStorage.setItem(PENDING_CHALLENGE_KEY, rawCode);
+      setPendingChallenge(decoded);
+      if (localStorage.getItem('mr_onboarded') === '1') {
+        setScreen('challenges');
+      }
+      return true;
+    },
+    [clearActiveSessionTimers]
+  );
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3200);
@@ -306,31 +336,16 @@ export default function App() {
     const urlCode = params.get('c');
 
     if (urlCode) {
-      const decoded = decodeChallengeCode(urlCode);
-      if (decoded) {
-        sessionStorage.setItem(PENDING_CHALLENGE_KEY, urlCode);
-        setPendingChallenge(decoded);
-        if (localStorage.getItem('mr_onboarded') === '1') {
-          setScreen('challenges');
-        }
-      }
+      applyChallengeCode(urlCode);
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
 
     const storedCode = sessionStorage.getItem(PENDING_CHALLENGE_KEY);
-    if (storedCode) {
-      const decoded = decodeChallengeCode(storedCode);
-      if (decoded) {
-        setPendingChallenge(decoded);
-        if (localStorage.getItem('mr_onboarded') === '1') {
-          setScreen('challenges');
-        }
-      } else {
-        sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
-      }
+    if (storedCode && !applyChallengeCode(storedCode)) {
+      sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
     }
-  }, []);
+  }, [applyChallengeCode]);
 
   // === ANIMASI COUNT-UP SKOR DI HALAMAN HASIL ===
   useEffect(() => {
@@ -491,6 +506,40 @@ export default function App() {
       void listenerPromise.then((handle) => handle.remove());
     };
   }, [screen, showToast]);
+
+  // Tangkap Android App Link (misal https://mathrush.nekos.my.id/?c=...)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const handleIncomingUrl = (rawUrl?: string) => {
+      if (!rawUrl) return;
+      try {
+        const parsed = new URL(rawUrl);
+        const challengeCode = parsed.searchParams.get('c');
+        if (!challengeCode) return;
+        applyChallengeCode(challengeCode);
+      } catch {
+        // Abaikan jika format URL tidak valid
+      }
+    };
+
+    // 1. Jika APK baru dibuka dari kondisi tertutup total (cold start)
+    void CapacitorApp.getLaunchUrl().then((res) => {
+      if (!res?.url) return;
+      if (sessionStorage.getItem(HANDLED_LAUNCH_URL_KEY) === res.url) return;
+      sessionStorage.setItem(HANDLED_LAUNCH_URL_KEY, res.url);
+      handleIncomingUrl(res.url);
+    });
+
+    // 2. Jika APK sudah terbuka di latar belakang (warm start)
+    const listenerPromise = CapacitorApp.addListener('appUrlOpen', (event) => {
+      handleIncomingUrl(event.url);
+    });
+
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, [applyChallengeCode]);
 
   // === LOAD TOP 10 LEADERBOARD ===
   useEffect(() => {
@@ -737,29 +786,30 @@ export default function App() {
 
   // === LAUNCH COUNTDOWN (SHARED UNTUK ARENA, TRIK, & DUEL) ===
   const launchWithCountdown = useCallback(() => {
+    clearActiveSessionTimers();
     setScreen('countdown');
     setCountdownStep(3);
     soundFX.playCountdownBeep(3);
 
-    setTimeout(() => {
-      setCountdownStep(2);
-      soundFX.playCountdownBeep(2);
-    }, 650);
-
-    setTimeout(() => {
-      setCountdownStep(1);
-      soundFX.playCountdownBeep(1);
-    }, 1300);
-
-    setTimeout(() => {
-      setCountdownStep('GO');
-      soundFX.playCountdownBeep('GO');
-    }, 1950);
-
-    setTimeout(() => {
-      beginLiveSession();
-    }, 2400);
-  }, [beginLiveSession]);
+    countdownTimersRef.current = [
+      setTimeout(() => {
+        setCountdownStep(2);
+        soundFX.playCountdownBeep(2);
+      }, 650),
+      setTimeout(() => {
+        setCountdownStep(1);
+        soundFX.playCountdownBeep(1);
+      }, 1300),
+      setTimeout(() => {
+        setCountdownStep('GO');
+        soundFX.playCountdownBeep('GO');
+      }, 1950),
+      setTimeout(() => {
+        countdownTimersRef.current = [];
+        beginLiveSession();
+      }, 2400),
+    ];
+  }, [beginLiveSession, clearActiveSessionTimers]);
 
   // === START FROM LOBBY ARENA ===
   const handleStartArena = () => {
@@ -1080,10 +1130,9 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-      if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+      clearActiveSessionTimers();
     };
-  }, []);
+  }, [clearActiveSessionTimers]);
 
   const toastBanner = toast ? (
     <div className="fixed bottom-5 left-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-semibold shadow-xl border border-slate-700 animate-toast-in">

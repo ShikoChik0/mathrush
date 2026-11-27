@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "nekos.dev.mathrush",
+      "sha256_cert_fingerprints": [
+        "4C:DA:CB:B8:5D:4A:4F:86:EE:7F:9D:A1:DC:4B:2A:6F:F2:30:2A:8D:74:95:B1:A7:42:A3:26:14:EC:72:04:5C"
+      ]
+    }
+  }
+]
