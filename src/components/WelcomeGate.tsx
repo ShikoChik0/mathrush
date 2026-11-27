@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
 import { Zap, Cloud, CloudOff, User, Brain, BookOpen, Swords, Sparkles } from 'lucide-react';
 import type { FriendChallengePayload } from '../engine/seededRng';
+import type { DuelRoom } from '../services/duelService';
 import { DownloadApkCard } from './DownloadApkCard';
 
 interface WelcomeGateProps {
   darkMode: boolean;
   isOnline: boolean;
   pendingChallenge: FriendChallengePayload | null;
+  pendingLiveRoom: DuelRoom | null;
   onLoginGoogle: () => void;
   onContinueGuest: () => void;
 }
@@ -15,6 +17,7 @@ export function WelcomeGate({
   darkMode,
   isOnline,
   pendingChallenge,
+  pendingLiveRoom,
   onLoginGoogle,
   onContinueGuest,
 }: WelcomeGateProps) {
@@ -52,7 +55,7 @@ export function WelcomeGate({
         </div>
 
         {/* Banner Khusus jika datang dari Link Tantangan Teman */}
-        {pendingChallenge && (
+        {(pendingLiveRoom || pendingChallenge) && (
           <div
             className={`rounded-2xl border-2 p-4 text-center space-y-1 ${darkMode
                 ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
@@ -60,13 +63,23 @@ export function WelcomeGate({
               }`}
           >
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-600">
-              <Swords className="w-4 h-4" /> Tantangan Masuk!
+              <Swords className="w-4 h-4" aria-hidden="true" /> Tantangan Masuk!
             </div>
-            <div className="text-sm font-bold">
-              {pendingChallenge.creatorName} menantangmu di {pendingChallenge.count} soal (Skor:{' '}
-              {pendingChallenge.creatorScore.toLocaleString('id-ID')})
-            </div>
-            <div className="text-xs opacity-80">Pilih masuk di bawah untuk langsung menerima duel soal kembar.</div>
+            {pendingLiveRoom ? (
+              <div className="text-sm font-bold">
+                {pendingLiveRoom.creator_name} menantangmu di Room #{pendingLiveRoom.code} (
+                {pendingLiveRoom.mode === 'time'
+                  ? `${pendingLiveRoom.target_value} Detik`
+                  : `${pendingLiveRoom.target_value} Soal`}
+                )
+              </div>
+            ) : pendingChallenge ? (
+              <div className="text-sm font-bold">
+                {pendingChallenge.creatorName} menantangmu di {pendingChallenge.count} soal (Skor:{' '}
+                {pendingChallenge.creatorScore.toLocaleString('id-ID')})
+              </div>
+            ) : null}
+            <div className="text-xs opacity-80">Pilih masuk di bawah untuk langsung menuju lobby duel soal kembar.</div>
           </div>
         )}
 
