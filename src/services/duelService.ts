@@ -38,6 +38,23 @@ function requireSupabase() {
   return supabase;
 }
 
+/**
+ * Mengekstrak pesan error asli baik dari Error JS maupun PostgrestError Supabase.
+ */
+export function formatDuelError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (
+    err &&
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as { message: unknown }).message === 'string' &&
+    (err as { message: string }).message.trim()
+  ) {
+    return (err as { message: string }).message;
+  }
+  return fallback;
+}
+
 export function getDuelPlayerId(authUserId?: string | null): string {
   if (authUserId) return authUserId;
   let guestId = localStorage.getItem(GUEST_DUEL_ID_KEY);
@@ -199,6 +216,22 @@ export async function listMyDuelRooms(playerId: string, limit = 10): Promise<Due
 
   if (error || !data) return [];
   return data as DuelRoom[];
+}
+
+export async function getMyDuelRooms(playerId: string): Promise<DuelRoom[]> {
+  const client = requireSupabase();
+  const safeId = playerId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId) return [];
+
+  const { data, error } = await client
+    .from('duel_rooms')
+    .select('*')
+    .or(`creator_id.eq.${safeId},opponent_id.eq.${safeId}`)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (error) throw error;
+  return (data ?? []) as DuelRoom[];
 }
 
 // 6. Subscribe Realtime agar status & skor lawan langsung muncul tanpa refresh

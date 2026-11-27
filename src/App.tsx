@@ -82,15 +82,13 @@ import {
 } from './services/syncService';
 import {
   getDuelPlayerId,
-  buildDuelShareUrl,
+  formatDuelError,
   extractDuelRoomCode,
   seedToNumeric,
   createDuelRoom,
   getDuelRoom,
-  joinOrStartDuel,
   submitDuelResult,
   listMyDuelRooms,
-  subscribeDuelRoom,
   type DuelRoom,
   type DuelRoomMode,
 } from './services/duelService';
@@ -244,7 +242,6 @@ export default function App() {
   const [liveResultRoom, setLiveResultRoom] = useState<DuelRoom | null>(null);
   const [liveResultSubmitError, setLiveResultSubmitError] = useState<string | null>(null);
   const [isCreatingDuelRoom, setIsCreatingDuelRoom] = useState<boolean>(false);
-  const [isStartingDuelRoom, setIsStartingDuelRoom] = useState<boolean>(false);
   const [duelRoomHistory, setDuelRoomHistory] = useState<DuelRoom[]>([]);
   const [duelHistoryLoading, setDuelHistoryLoading] = useState<boolean>(false);
   const [activeTrick, setActiveTrick] = useState<MathTrick | null>(null);
@@ -357,63 +354,6 @@ export default function App() {
     }
   }, []);
 
-  const openLiveDuelResultScreen = useCallback(
-    (room: DuelRoom, playerIdOverride?: string) => {
-      const playerId = playerIdOverride ?? getDuelPlayerId(profile?.userId);
-      const isCreator = room.creator_id === playerId;
-      const myScore = (isCreator ? room.creator_score : room.opponent_score) ?? 0;
-      const myCorrect = (isCreator ? room.creator_correct : room.opponent_correct) ?? 0;
-      const myTimeMs = (isCreator ? room.creator_time_ms : room.opponent_time_ms) ?? 0;
-      const numericSeed = seedToNumeric(room.seed);
-
-      const duelCfg: ActiveDuelConfig = {
-        role: isCreator ? 'creator' : 'challenger',
-        seed: numericSeed,
-        duelMode: room.mode,
-        difficulty: room.difficulty,
-        targetValue: room.target_value,
-        ops: ['mixed'],
-        liveRoom: room,
-      };
-
-      clearActiveSessionTimers();
-      setActiveTrick(null);
-      setActiveDuel(duelCfg);
-      setLiveResultRoom(room);
-      setLiveResultSubmitError(null);
-      setGeneratedShareUrl(null);
-      sessionRunRef.current = {
-        mode: 'friend_challenge',
-        difficulty: room.difficulty,
-        ops: ['mixed'],
-        trick: null,
-        duel: duelCfg,
-        seededQueue: [],
-        seededRng: null,
-        targetCount: room.mode === 'sprint' ? room.target_value : 0,
-        durationMs: room.mode === 'time' ? room.target_value * 1000 : 0,
-      };
-
-      setLastSummary({
-        rawScore: myScore,
-        finalPureScore: myScore,
-        questXpEarned: 0,
-        accuracyPct:
-          room.mode === 'sprint' && room.target_value > 0
-            ? Math.min(100, Math.round((myCorrect / room.target_value) * 1000) / 10)
-            : 100,
-        totalTimeMs: myTimeMs,
-        avgTimePerQuestionMs: myCorrect > 0 ? Math.round(myTimeMs / myCorrect) : myTimeMs,
-        correctCount: myCorrect,
-        wrongOrSkippedCount: room.mode === 'sprint' ? Math.max(0, room.target_value - myCorrect) : 0,
-      });
-      setLastLogs([]);
-      setLastSyncNote('Skor Room Duel Live disinkronkan via Cloud (tidak masuk Top 10 Global).');
-      setScreen('result');
-    },
-    [clearActiveSessionTimers, profile?.userId]
-  );
-
   const applyLegacyChallengeCode = useCallback(
     (rawCode: string): boolean => {
       const decoded = decodeChallengeCode(rawCode);
@@ -456,20 +396,7 @@ export default function App() {
             return false;
           }
 
-          const prof = await getOrInitLocalProfile();
-          const playerId = getDuelPlayerId(prof.userId);
-          const isCreator = room.creator_id === playerId;
-          const isOpponent = room.opponent_id === playerId;
-          const myStatus = isCreator ? room.creator_status : isOpponent ? room.opponent_status : 'waiting';
-
           clearActiveSessionTimers();
-          if (localStorage.getItem('mr_onboarded') === '1' && myStatus === 'finished') {
-            sessionStorage.removeItem(PENDING_LIVE_ROOM_KEY);
-            setPendingLiveRoom(null);
-            openLiveDuelResultScreen(room, playerId);
-            return true;
-          }
-
           sessionStorage.setItem(PENDING_LIVE_ROOM_KEY, room.code);
           setPendingLiveRoom(room);
           if (localStorage.getItem('mr_onboarded') === '1') {
@@ -478,7 +405,7 @@ export default function App() {
           return true;
         } catch (err) {
           if (!options?.silentError) {
-            showToast(err instanceof Error ? err.message : 'Gagal memuat Room Duel.');
+            showToast(formatDuelError(err, 'Gagal memuat Room Duel.'));
           }
           return false;
         }
@@ -490,7 +417,7 @@ export default function App() {
       }
       return legacyOk;
     },
-    [applyLegacyChallengeCode, clearActiveSessionTimers, openLiveDuelResultScreen, showToast]
+    [applyLegacyChallengeCode, clearActiveSessionTimers, showToast]
   );
 
   // === BACA LINK TANTANGAN TEMAN (?c=...) & AMANKAN LINTAS REDIRECT OAUTH ===
@@ -725,70 +652,6 @@ export default function App() {
     }
   }, [screen, isOnline, refreshDuelHistory]);
 
-  useEffect(() => {
-    if (screen !== 'challenges' || !pendingLiveRoom?.code || !isOnline) return;
-    const code = pendingLiveRoom.code;
-
-    const syncLatest = async () => {
-      try {
-        const latest = await getDuelRoom(code);
-        if (latest) setPendingLiveRoom(latest);
-      } catch {
-        // Abaikan kegagalan polling ringan
-      }
-    };
-
-    void syncLatest();
-    const unsub = subscribeDuelRoom(code, (updated) => {
-      setPendingLiveRoom(updated);
-    });
-    const fallbackPoll = setInterval(() => {
-      void syncLatest();
-    }, 12000);
-
-    return () => {
-      unsub();
-      clearInterval(fallbackPoll);
-    };
-  }, [screen, pendingLiveRoom?.code, isOnline]);
-
-  useEffect(() => {
-    if (screen !== 'result' || !liveResultRoom?.code || !isOnline) return;
-    const code = liveResultRoom.code;
-    const bothFinished =
-      liveResultRoom.creator_status === 'finished' && liveResultRoom.opponent_status === 'finished';
-
-    const syncLatest = async () => {
-      try {
-        const latest = await getDuelRoom(code);
-        if (latest) setLiveResultRoom(latest);
-      } catch {
-        // Abaikan kegagalan polling ringan
-      }
-    };
-
-    void syncLatest();
-    if (bothFinished) return;
-
-    const unsub = subscribeDuelRoom(code, (updated) => {
-      setLiveResultRoom(updated);
-    });
-    const fallbackPoll = setInterval(() => {
-      void syncLatest();
-    }, 10000);
-
-    return () => {
-      unsub();
-      clearInterval(fallbackPoll);
-    };
-  }, [
-    screen,
-    liveResultRoom?.code,
-    liveResultRoom?.creator_status,
-    liveResultRoom?.opponent_status,
-    isOnline,
-  ]);
-
   // === LOAD TOP 10 LEADERBOARD ===
   useEffect(() => {
     if (screen !== 'leaderboard') return;
@@ -906,6 +769,7 @@ export default function App() {
       if (run.duel.liveRoom) {
         const room = run.duel.liveRoom;
         setLiveResultRoom(room);
+        setLiveResultSubmitError(null);
         setLastSyncNote('Mengirim skor ke Room Duel...');
         try {
           const updatedRoom = await submitDuelResult({
@@ -915,13 +779,19 @@ export default function App() {
             correct: summary.correctCount,
             timeMs: summary.totalTimeMs,
           });
-          setLiveResultRoom(updatedRoom);
+          sessionStorage.setItem(PENDING_LIVE_ROOM_KEY, updatedRoom.code);
+          setPendingLiveRoom(updatedRoom);
+          setLiveResultRoom(null);
           setLastSyncNote('Skor Room Duel Live tersimpan! Status lawan diperbarui otomatis.');
           void refreshDuelHistory();
+          await refreshLocalData();
+          setScreen('challenges');
+          showToast('Skor terkirim! Memantau skor lawan secara live.');
+          return;
         } catch (err) {
-          const errMsg = err instanceof Error ? err.message : 'Gagal mengirim skor ke server.';
+          const errMsg = formatDuelError(err, 'Gagal mengirim skor ke server.');
           setLiveResultSubmitError(errMsg);
-          setLastSyncNote('Gagal mengirim skor duel ke server — coba kirim ulang di kartu hasil.');
+          setLastSyncNote('Gagal mengirim skor duel ke server — coba kirim ulang.');
         }
         await refreshLocalData();
         return;
@@ -1165,71 +1035,52 @@ export default function App() {
       setDuelRoomHistory((prev) => [room, ...prev.filter((item) => item.id !== room.id)].slice(0, 10));
       showToast(`Room Duel #${room.code} siap dibagikan!`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal membuat Room Duel.');
+      showToast(formatDuelError(err, 'Gagal membuat Room Duel.'));
     } finally {
       setIsCreatingDuelRoom(false);
     }
   };
 
-  const handleStartLiveRoom = async (room: DuelRoom) => {
-    setIsStartingDuelRoom(true);
-    try {
-      const currentProf = await getOrInitLocalProfile();
-      const playerId = getDuelPlayerId(currentProf.userId);
-      const updatedRoom = await joinOrStartDuel(room.code, playerId, currentProf.username);
-      const myStatus =
-        updatedRoom.creator_id === playerId ? updatedRoom.creator_status : updatedRoom.opponent_status;
+  const handleStartDuelGame = (updatedRoom: DuelRoom) => {
+    const playerId = getDuelPlayerId(profile?.userId);
+    sessionStorage.removeItem(PENDING_LIVE_ROOM_KEY);
+    setPendingLiveRoom(null);
 
-      if (myStatus === 'finished') {
-        sessionStorage.removeItem(PENDING_LIVE_ROOM_KEY);
-        setPendingLiveRoom(null);
-        openLiveDuelResultScreen(updatedRoom, playerId);
-        return;
-      }
-
-      sessionStorage.removeItem(PENDING_LIVE_ROOM_KEY);
-      setPendingLiveRoom(null);
-
-      const numericSeed = seedToNumeric(updatedRoom.seed);
-      const rng = createSeededRng(numericSeed);
-      const initialCount = updatedRoom.mode === 'sprint' ? updatedRoom.target_value : 25;
-      const ops: Operation[] = ['mixed'];
-      const queue: MathQuestion[] = [];
-      for (let i = 0; i < initialCount; i++) {
-        queue.push(createMathQuestion(updatedRoom.difficulty, ops, rng));
-      }
-
-      const duelCfg: ActiveDuelConfig = {
-        role: updatedRoom.creator_id === playerId ? 'creator' : 'challenger',
-        seed: numericSeed,
-        duelMode: updatedRoom.mode,
-        difficulty: updatedRoom.difficulty,
-        targetValue: updatedRoom.target_value,
-        ops,
-        liveRoom: updatedRoom,
-      };
-
-      setActiveTrick(null);
-      setActiveDuel(duelCfg);
-      setLiveResultRoom(updatedRoom);
-      setLiveResultSubmitError(null);
-      sessionRunRef.current = {
-        mode: 'friend_challenge',
-        difficulty: updatedRoom.difficulty,
-        ops,
-        trick: null,
-        duel: duelCfg,
-        seededQueue: queue,
-        seededRng: rng,
-        targetCount: updatedRoom.mode === 'sprint' ? updatedRoom.target_value : 0,
-        durationMs: updatedRoom.mode === 'time' ? updatedRoom.target_value * 1000 : 0,
-      };
-      launchWithCountdown();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal memulai Room Duel.');
-    } finally {
-      setIsStartingDuelRoom(false);
+    const numericSeed = seedToNumeric(updatedRoom.seed);
+    const rng = createSeededRng(numericSeed);
+    const initialCount = updatedRoom.mode === 'sprint' ? updatedRoom.target_value : 25;
+    const ops: Operation[] = ['mixed'];
+    const queue: MathQuestion[] = [];
+    for (let i = 0; i < initialCount; i++) {
+      queue.push(createMathQuestion(updatedRoom.difficulty, ops, rng));
     }
+
+    const duelCfg: ActiveDuelConfig = {
+      role: updatedRoom.creator_id === playerId ? 'creator' : 'challenger',
+      seed: numericSeed,
+      duelMode: updatedRoom.mode,
+      difficulty: updatedRoom.difficulty,
+      targetValue: updatedRoom.target_value,
+      ops,
+      liveRoom: updatedRoom,
+    };
+
+    setActiveTrick(null);
+    setActiveDuel(duelCfg);
+    setLiveResultRoom(updatedRoom);
+    setLiveResultSubmitError(null);
+    sessionRunRef.current = {
+      mode: 'friend_challenge',
+      difficulty: updatedRoom.difficulty,
+      ops,
+      trick: null,
+      duel: duelCfg,
+      seededQueue: queue,
+      seededRng: rng,
+      targetCount: updatedRoom.mode === 'sprint' ? updatedRoom.target_value : 0,
+      durationMs: updatedRoom.mode === 'time' ? updatedRoom.target_value * 1000 : 0,
+    };
+    launchWithCountdown();
   };
 
   const handleRetrySubmitLiveDuel = async () => {
@@ -1245,11 +1096,15 @@ export default function App() {
         correct: lastSummary.correctCount,
         timeMs: lastSummary.totalTimeMs,
       });
-      setLiveResultRoom(updated);
+      sessionStorage.setItem(PENDING_LIVE_ROOM_KEY, updated.code);
+      setPendingLiveRoom(updated);
+      setLiveResultRoom(null);
       setLastSyncNote('Skor Room Duel Live berhasil terkirim!');
       void refreshDuelHistory();
+      setScreen('challenges');
+      showToast('Skor terkirim ke Room Duel!');
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Gagal mengirim skor ke server.';
+      const errMsg = formatDuelError(err, 'Gagal mengirim skor ke server.');
       setLiveResultSubmitError(errMsg);
       setLastSyncNote('Gagal mengirim skor duel — periksa koneksi internet.');
     }
@@ -2493,172 +2348,31 @@ export default function App() {
         {/* ================= SCREEN 4: RESULT & HEAD-TO-HEAD / SHARE LINK ================= */}
         {screen === 'result' && lastSummary && (
           <div key="screen-result" className="space-y-4">
-            {/* KARTU KHUSUS HASIL LIVE DUEL (1 VS 1 + SUPABASE REALTIME) */}
-            {activeDuel?.liveRoom &&
-              liveResultRoom &&
-              (() => {
-                const isCreator = liveResultRoom.creator_id === currentDuelPlayerId;
-                const myScore = (isCreator ? liveResultRoom.creator_score : liveResultRoom.opponent_score) ?? lastSummary.finalPureScore;
-                const myCorrect = (isCreator ? liveResultRoom.creator_correct : liveResultRoom.opponent_correct) ?? lastSummary.correctCount;
-                const myTimeMs = (isCreator ? liveResultRoom.creator_time_ms : liveResultRoom.opponent_time_ms) ?? lastSummary.totalTimeMs;
-
-                const opponentName = isCreator
-                  ? liveResultRoom.opponent_name ?? 'Menunggu Lawan'
-                  : liveResultRoom.creator_name;
-                const opponentStatus = isCreator
-                  ? liveResultRoom.opponent_status
-                  : liveResultRoom.creator_status;
-                const opponentScore = isCreator
-                  ? liveResultRoom.opponent_score
-                  : liveResultRoom.creator_score;
-                const opponentCorrect = isCreator
-                  ? liveResultRoom.opponent_correct
-                  : liveResultRoom.creator_correct;
-                const opponentTimeMs = isCreator
-                  ? liveResultRoom.opponent_time_ms
-                  : liveResultRoom.creator_time_ms;
-
-                const bothFinished = opponentStatus === 'finished' && opponentScore !== null;
-                const roomShareUrl = buildDuelShareUrl(liveResultRoom.code);
-
-                const bannerTone = bothFinished
-                  ? myScore > opponentScore
-                    ? darkMode
-                      ? 'bg-emerald-500/10 border-emerald-500/50'
-                      : 'bg-emerald-50 border-emerald-300'
-                    : myScore === opponentScore
-                    ? darkMode
-                      ? 'bg-amber-500/10 border-amber-500/50'
-                      : 'bg-amber-50 border-amber-300'
-                    : darkMode
-                    ? 'bg-rose-500/10 border-rose-500/50'
-                    : 'bg-rose-50 border-rose-300'
-                  : darkMode
-                  ? 'bg-indigo-500/10 border-indigo-500/40'
-                  : 'bg-indigo-50/80 border-indigo-300';
-
-                return (
-                  <div
-                    className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 text-center space-y-4 ${bannerTone}`}
-                    aria-live="polite"
-                  >
-                    <div className="flex items-center justify-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-500">
-                      <Swords className="w-4 h-4" aria-hidden="true" />
-                      <span>Room Duel #{liveResultRoom.code}</span>
-                    </div>
-
-                    <div className="text-2xl sm:text-3xl font-extrabold">
-                      {bothFinished
-                        ? myScore > opponentScore
-                          ? '🏆 Kamu Menang Duel!'
-                          : myScore === opponentScore
-                          ? '🤝 Hasil Seri!'
-                          : '🔥 Lawan Unggul — Coba Balas!'
-                        : opponentStatus === 'playing'
-                        ? `⏳ ${opponentName} Sedang Mengerjakan...`
-                        : '⏳ Skor Kamu Terkirim!'}
-                    </div>
-
-                    {liveResultSubmitError && (
-                      <div
-                        className={`p-3 rounded-2xl border text-xs font-bold flex flex-wrap items-center justify-between gap-2 text-left ${
-                          darkMode
-                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                            : 'bg-rose-50 border-rose-300 text-rose-800'
-                        }`}
-                      >
-                        <span>Gagal kirim skor: {liveResultSubmitError}</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleRetrySubmitLiveDuel()}
-                          className="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold cursor-pointer"
-                        >
-                          Kirim Ulang Skor
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-3 text-left">
-                      <div className={`p-3.5 rounded-2xl border ${cardCls}`}>
-                        <div className={`text-[11px] font-bold ${mutedCls}`}>
-                          Kamu ({profile?.username})
-                        </div>
-                        <div className="text-2xl font-extrabold text-indigo-500 tabular-nums mt-0.5">
-                          {myScore.toLocaleString('id-ID')}
-                        </div>
-                        <div className={`text-[11px] tabular-nums mt-1 ${mutedCls}`}>
-                          {myCorrect} benar · {(myTimeMs / 1000).toFixed(1)}d
-                        </div>
-                      </div>
-
-                      <div className={`p-3.5 rounded-2xl border ${cardCls}`}>
-                        <div className={`text-[11px] font-bold truncate ${mutedCls}`}>
-                          Lawan ({opponentName})
-                        </div>
-                        {bothFinished ? (
-                          <>
-                            <div className="text-2xl font-extrabold tabular-nums mt-0.5">
-                              {opponentScore.toLocaleString('id-ID')}
-                            </div>
-                            <div className={`text-[11px] tabular-nums mt-1 ${mutedCls}`}>
-                              {opponentCorrect ?? 0} benar · {((opponentTimeMs ?? 0) / 1000).toFixed(1)}d
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="text-lg sm:text-xl font-extrabold text-amber-500 mt-1 flex items-center gap-1.5">
-                              {opponentStatus === 'playing' && (
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>Belum selesai</span>
-                            </div>
-                            <div className={`text-[11px] mt-1 ${mutedCls}`}>
-                              {opponentStatus === 'playing'
-                                ? 'Sedang mengerjakan (update otomatis)'
-                                : 'Menunggu lawan buka link / mulai'}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {!bothFinished && (
-                      <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                        <input
-                          type="text"
-                          readOnly
-                          aria-label="Link Room Duel"
-                          value={roomShareUrl}
-                          onClick={(e) => (e.target as HTMLInputElement).select()}
-                          className={`flex-1 px-3.5 py-2 rounded-xl border text-xs font-mono ${cardCls}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyShareLink(roomShareUrl)}
-                          className="tactile-press px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                        >
-                          <Copy className="w-4 h-4" aria-hidden="true" /> Salin Link
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleNativeShareLink(
-                              roomShareUrl,
-                              `Aku dapat skor ${myScore.toLocaleString('id-ID')} di Room Duel #${liveResultRoom.code}! Berani kalahkan?`
-                            )
-                          }
-                          className={`tactile-press px-4 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${cardCls}`}
-                        >
-                          <Share2 className="w-4 h-4" aria-hidden="true" /> Bagikan
-                        </button>
-                      </div>
-                    )}
+            {/* BANNER KIRIM ULANG JIKA SINKRONISASI LIVE DUEL SEMPAT GAGAL */}
+            {activeDuel?.liveRoom && liveResultRoom && liveResultSubmitError && (
+              <div
+                className={`stagger-1 rounded-3xl border-2 p-5 space-y-3 ${
+                  darkMode
+                    ? 'bg-rose-500/10 border-rose-500/40 text-rose-100'
+                    : 'bg-rose-50 border-rose-300 text-rose-900'
+                }`}
+                aria-live="polite"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-sm font-extrabold">
+                    Gagal mengirim skor ke Room Duel #{liveResultRoom.code}
                   </div>
-                );
-              })()}
+                  <button
+                    type="button"
+                    onClick={() => void handleRetrySubmitLiveDuel()}
+                    className="tactile-press px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    Kirim Ulang Skor
+                  </button>
+                </div>
+                <p className="text-xs opacity-90">{liveResultSubmitError}</p>
+              </div>
+            )}
 
             {/* KARTU KHUSUS HASIL DUEL TEMAN (LEGACY CHALLENGER HEAD-TO-HEAD) */}
             {!activeDuel?.liveRoom && activeDuel?.role === 'challenger' && activeDuel.opponent && (
@@ -2937,27 +2651,28 @@ export default function App() {
             questStates={questStates}
             wibCountdowns={wibCountdowns}
             pendingChallenge={pendingChallenge}
-            pendingLiveRoom={pendingLiveRoom}
+            activeDuelRoom={pendingLiveRoom}
             duelRoomHistory={duelRoomHistory}
             duelHistoryLoading={duelHistoryLoading}
             isCreatingRoom={isCreatingDuelRoom}
-            isStartingDuel={isStartingDuelRoom}
+            onSelectDuelRoom={(room) => {
+              if (room) {
+                sessionStorage.setItem(PENDING_LIVE_ROOM_KEY, room.code);
+              } else {
+                sessionStorage.removeItem(PENDING_LIVE_ROOM_KEY);
+              }
+              setPendingLiveRoom(room);
+            }}
             onDismissPending={() => {
               sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
               setPendingChallenge(null);
             }}
-            onDismissLiveRoom={() => {
-              sessionStorage.removeItem(PENDING_LIVE_ROOM_KEY);
-              setPendingLiveRoom(null);
-            }}
             onClaimQuest={(id, type, xp) => void handleClaimQuest(id, type, xp)}
             onCreateLiveRoom={handleCreateLiveRoom}
-            onStartLiveRoom={handleStartLiveRoom}
-            onViewLiveResult={(room) => openLiveDuelResultScreen(room, currentDuelPlayerId)}
+            onStartDuelGame={handleStartDuelGame}
             onOpenCodeOrLink={(raw) => openChallengeInput(raw)}
             onRefreshDuelHistory={() => void refreshDuelHistory()}
             onAcceptFriendDuel={handleAcceptFriendDuel}
-            onShowToast={showToast}
           />
         )}
 

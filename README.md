@@ -14,7 +14,7 @@
       <img src="https://img.shields.io/badge/Live_Demo-mathrush.nekos.my.id-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
     </a>
     <a href="https://github.com/ShikoChik0/mathrush/releases/latest">
-      <img src="https://img.shields.io/badge/Download_APK-Android_v2.1-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+      <img src="https://img.shields.io/badge/Download_APK-Android_v2.2-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
     </a>
     <img src="https://img.shields.io/badge/PWA-Offline_Ready-F59E0B?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Ready" />
     <a href="https://github.com/ShikoChik0/mathrush/blob/main/LICENSE">
@@ -51,7 +51,7 @@
 | **🔥 4 Tingkat Kesulitan** | **Mudah (1x)**, **Sedang (3x)**, **Sulit (8x)**, hingga **Insane (20x)** yang mencakup pangkat (`xʸ`), akar (`√`), persen (`%`), modulo, dan pembagian 2 desimal (`8,33`). |
 | **🧠 Smart Telemetry AI Coach** | Menganalisis catatan waktu per soal (ms) dari 30 sesi terakhir secara **100% lokal & offline** untuk mendeteksi operasi terlemah, tren kecepatan, dan merekomendasikan latihan personal. |
 | **📚 Perpustakaan Trik (14+ Trik)** | Materi hitung cepat terstruktur (**Dasar, Menengah, Lanjutan, Insane**) lengkap dengan contoh visual dan tombol **Latihan 5 Soal Interaktif** per trik. |
-| **⚔️ Adu Link Teman (Soal Kembar)** | Tantang teman lewat link (`/?c=...`). Menggunakan *Seeded PRNG (Mulberry32)* sehingga kedua pemain mengerjakan urutan soal yang **100% identik** tanpa beban database tambahan. |
+| **⚔️ Adu Link Teman (Live Room Duel 1 vs 1)** | Buat *Live Room Duel 1 vs 1* (**Supabase Realtime**) lewat link (`/?c=...`) dengan soal **100% kembar**, pantau status lawan *live* (**Belum selesai** → skor otomatis muncul), dan bagikan lewat **Native Share Sheet Android**. |
 | **🏆 Top 10 Global & Misi WIB** | Papan peringkat terverifikasi server + Misi Harian (`00:00 WIB`) dan Mingguan (`Malam Minggu 00:00 WIB`) dengan deteksi anti-manipulasi jam perangkat. |
 | **📱 Offline-First (Web PWA & Android APK)** | Tersedia sebagai Web PWA dan aplikasi Android native (`Capacitor`) dengan Google Sign-In native. Progres lokal tersimpan di **IndexedDB (Dexie.js)** dan otomatis tersinkron ke Cloud saat kembali online. |
 | **⚡ Ergonomi Hitung Cepat** | *Auto-submit* instan saat jawaban benar, bebas *Backspace*, *Cooldown Skip 0,8d*, efek suara *Web Audio API* (0 KB aset MP3), animasi 60fps, serta Mode Terang & Gelap. |
@@ -78,12 +78,14 @@ mathrush/
 ├── scripts/                # Skrip generator aset PNG/OG otomatis
 ├── src/
 │   ├── components/         # UI modular (WelcomeGate, LearnView, ChallengesView, UserAvatar, DownloadApkCard)
+│   │   └── DuelRoomView.tsx    # Lobby Room Duel & Layar Hasil Live (1 vs 1)
 │   ├── data/               # 14+ materi & generator soal Perpustakaan Trik
 │   ├── db/                 # Skema Dexie.js (IndexedDB), Rolling 30 riwayat, & helper WIB
 │   ├── engine/             # Math engine, Seeded RNG, AI Coach, Web Audio SFX, & filter kata
 │   ├── lib/                # Inisialisasi client Supabase
 │   ├── pages/              # Halaman Kebijakan Privasi (/privacy) & Syarat Ketentuan (/terms)
 │   └── services/           # Sinkronisasi Cloud, Google OAuth & Native Sign-In, Antrean Offline, & RPC
+│       └── duelService.ts      # Manajemen Room Duel 1 vs 1 & langganan Supabase Realtime
 ├── .env.example            # Template variabel environment (Supabase & Google Web Client ID)
 ├── capacitor.config.ts     # Konfigurasi Capacitor Android (App ID, HTTPS scheme, & StatusBar)
 ├── index.html              # Meta SEO, Open Graph, Twitter Card, & viewport-fit safe area
@@ -145,7 +147,8 @@ npx cap open android
 - [x] Deploy Produksi (`mathrush.nekos.my.id` via Nginx + Cloudflare Tunnel)
 - [x] Packaging **Android APK** via Capacitor & publikasi di GitHub Releases
 - [x] Dukungan **Google Sign-In Native** di Android (`release.keystore` & SHA-1)
-- [ ] **Android App Links (`assetlinks.json`)** agar link Adu Teman terbuka langsung di APK
+- [x] **Android App Links (`assetlinks.json`)** agar link Adu Teman terbuka langsung di APK
+- [x] **Mode Live Duel 1 vs 1 Asinkron** (Supabase Realtime & Native Share)
 
 ---
 
