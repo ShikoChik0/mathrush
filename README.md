@@ -6,7 +6,7 @@
   <h1>⚡ MathRush — Arena Hitung Cepat Semua Kalangan</h1>
 
   <p>
-    Aplikasi latihan hitung cepat berbasis web (<strong>PWA Offline-First</strong>) dengan <strong>Smart Telemetry AI Coach</strong>, <strong>14+ Perpustakaan Trik Interaktif</strong>, <strong>Adu Link Soal Kembar</strong>, dan <strong>Top 10 Global Anti-Cheat</strong>.
+    Aplikasi latihan hitung cepat lintas platform (<strong>Web PWA & Android APK Offline-First</strong>) dengan <strong>Smart Telemetry AI Coach</strong>, <strong>14+ Perpustakaan Trik Interaktif</strong>, <strong>Adu Link Soal Kembar</strong>, dan <strong>Top 10 Global Anti-Cheat</strong>.
   </p>
 
   <p>
@@ -53,7 +53,7 @@
 | **📚 Perpustakaan Trik (14+ Trik)** | Materi hitung cepat terstruktur (**Dasar, Menengah, Lanjutan, Insane**) lengkap dengan contoh visual dan tombol **Latihan 5 Soal Interaktif** per trik. |
 | **⚔️ Adu Link Teman (Soal Kembar)** | Tantang teman lewat link (`/?c=...`). Menggunakan *Seeded PRNG (Mulberry32)* sehingga kedua pemain mengerjakan urutan soal yang **100% identik** tanpa beban database tambahan. |
 | **🏆 Top 10 Global & Misi WIB** | Papan peringkat terverifikasi server + Misi Harian (`00:00 WIB`) dan Mingguan (`Malam Minggu 00:00 WIB`) dengan deteksi anti-manipulasi jam perangkat. |
-| **📱 Offline-First PWA** | Tetap bisa dibuka dan dimainkan tanpa sinyal internet. Progres lokal tersimpan di **IndexedDB (Dexie.js)** dan otomatis tersinkron ke Cloud saat kembali online. |
+| **📱 Offline-First (Web PWA & Android APK)** | Tersedia sebagai Web PWA dan aplikasi Android native (`Capacitor`) dengan Google Sign-In native. Progres lokal tersimpan di **IndexedDB (Dexie.js)** dan otomatis tersinkron ke Cloud saat kembali online. |
 | **⚡ Ergonomi Hitung Cepat** | *Auto-submit* instan saat jawaban benar, bebas *Backspace*, *Cooldown Skip 0,8d*, efek suara *Web Audio API* (0 KB aset MP3), animasi 60fps, serta Mode Terang & Gelap. |
 
 ---
@@ -73,18 +73,21 @@ MathRush dirancang agar aman digunakan publik tanpa mengorbankan kenyamanan berm
 
 ```text
 mathrush/
-├── public/          # Ikon PWA multi-ukuran, favicon, & banner Open Graph
-├── scripts/         # Skrip generator aset PNG/OG otomatis
+├── android/                # Proyek native Android hasil Capacitor (nekos.dev.mathrush)
+├── public/                 # Ikon PWA multi-ukuran, favicon, & banner Open Graph
+├── scripts/                # Skrip generator aset PNG/OG otomatis
 ├── src/
-│   ├── components/  # UI modular (WelcomeGate, LearnView, ChallengesView, UserAvatar)
-│   ├── data/        # 14+ materi & generator soal Perpustakaan Trik
-│   ├── db/          # Skema Dexie.js (IndexedDB), Rolling 30 riwayat, & helper WIB
-│   ├── engine/      # Math engine, Seeded RNG, AI Coach, Web Audio SFX, & filter kata
-│   ├── lib/         # Inisialisasi client Supabase
-│   ├── pages/       # Halaman Kebijakan Privasi (/privacy) & Syarat Ketentuan (/terms)
-│   └── services/    # Sinkronisasi Cloud, Google OAuth, Antrean Offline, & RPC calls
-├── index.html       # Meta SEO, Open Graph, & Twitter Card
-└── vite.config.ts   # Konfigurasi Vite + Tailwind v4 + Workbox PWA
+│   ├── components/         # UI modular (WelcomeGate, LearnView, ChallengesView, UserAvatar, DownloadApkCard)
+│   ├── data/               # 14+ materi & generator soal Perpustakaan Trik
+│   ├── db/                 # Skema Dexie.js (IndexedDB), Rolling 30 riwayat, & helper WIB
+│   ├── engine/             # Math engine, Seeded RNG, AI Coach, Web Audio SFX, & filter kata
+│   ├── lib/                # Inisialisasi client Supabase
+│   ├── pages/              # Halaman Kebijakan Privasi (/privacy) & Syarat Ketentuan (/terms)
+│   └── services/           # Sinkronisasi Cloud, Google OAuth & Native Sign-In, Antrean Offline, & RPC
+├── .env.example            # Template variabel environment (Supabase & Google Web Client ID)
+├── capacitor.config.ts     # Konfigurasi Capacitor Android (App ID, HTTPS scheme, & StatusBar)
+├── index.html              # Meta SEO, Open Graph, Twitter Card, & viewport-fit safe area
+└── vite.config.ts          # Konfigurasi dual-build: Web (Tailwind v4 + Workbox PWA) & mode APK
 ```
 
 ---
@@ -102,6 +105,7 @@ mathrush/
 ### Prasyarat
 - Node.js v20+
 - Proyek Supabase *(opsional — aplikasi tetap berjalan penuh dalam mode Guest Offline tanpa konfigurasi .env)*
+- **Android Studio** *(opsional — hanya diperlukan jika ingin mengompilasi `.apk` secara lokal)*
 
 ### Instalasi
 ```bash
