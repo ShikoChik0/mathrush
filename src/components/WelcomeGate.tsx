@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Zap, Cloud, CloudOff, User, Brain, BookOpen, Swords, Sparkles } from 'lucide-react';
 import type { FriendChallengePayload } from '../engine/seededRng';
+import { DownloadApkCard } from './DownloadApkCard';
 
 interface WelcomeGateProps {
   darkMode: boolean;
@@ -128,6 +129,8 @@ export function WelcomeGate({
             <User className="w-4 h-4" />
             Lanjut sebagai Tamu (100% Offline)
           </button>
+
+          <DownloadApkCard darkMode={darkMode} compact />
 
           <div
             className={`p-3 rounded-2xl text-[11px] leading-relaxed flex items-start gap-2 ${darkMode ? 'bg-slate-950/70 text-slate-400' : 'bg-indigo-50/60 text-slate-600'

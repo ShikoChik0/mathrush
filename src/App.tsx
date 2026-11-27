@@ -85,6 +85,7 @@ import { UserAvatar } from './components/UserAvatar';
 import { WelcomeGate } from './components/WelcomeGate';
 import { LearnView } from './components/LearnView';
 import { ChallengesView } from './components/ChallengesView';
+import { DownloadApkCard } from './components/DownloadApkCard';
 
 type ScreenView =
   | 'home'
@@ -2457,6 +2458,8 @@ export default function App() {
                 ))}
               </div>
             </div>
+
+            <DownloadApkCard darkMode={darkMode} />
 
             <div className="grid grid-cols-2 gap-2">
               {(

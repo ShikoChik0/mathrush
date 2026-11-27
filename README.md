@@ -13,7 +13,9 @@
     <a href="https://mathrush.nekos.my.id">
       <img src="https://img.shields.io/badge/Live_Demo-mathrush.nekos.my.id-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
     </a>
-    <img src="https://img.shields.io/badge/Version-2.1-10B981?style=for-the-badge" alt="Version" />
+    <a href="https://github.com/ShikoChik0/mathrush/releases/latest">
+      <img src="https://img.shields.io/badge/Download_APK-Android_v2.1-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+    </a>
     <img src="https://img.shields.io/badge/PWA-Offline_Ready-F59E0B?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Ready" />
     <a href="https://github.com/ShikoChik0/mathrush/blob/main/LICENSE">
       <img src="https://img.shields.io/badge/License-MIT-slate?style=for-the-badge" alt="License" />
@@ -25,16 +27,17 @@
     <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" />
     <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" />
     <img src="https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" />
+    <img src="https://img.shields.io/badge/Capacitor_Android-119EFF?style=flat-square&logo=capacitor&logoColor=white" />
     <img src="https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white" />
     <img src="https://img.shields.io/badge/IndexedDB_(Dexie)-1E293B?style=flat-square" />
   </p>
 
   <p>
-    <a href="https://mathrush.nekos.my.id"><strong>🌐 Mainkan Sekarang</strong></a> ·
+    <a href="https://mathrush.nekos.my.id"><strong>🌐 Mainkan di Web</strong></a> ·
+    <a href="https://github.com/ShikoChik0/mathrush/releases/latest"><strong>📱 Download APK Android</strong></a> ·
     <a href="#-fitur-utama">Fitur</a> ·
     <a href="#%EF%B8%8F-arsitektur--anti-cheat">Arsitektur</a> ·
-    <a href="#-menjalankan-secara-lokal">Instalasi Lokal</a> ·
-    <a href="#%EF%B8%8F-roadmap">Roadmap</a>
+    <a href="#-menjalankan-secara-lokal">Instalasi</a>
   </p>
 </div>
 
@@ -86,6 +89,14 @@ mathrush/
 
 ---
 
+## 📱 Instalasi Android (APK)
+
+1. Unduh file `MathRush-v2.1.0-android.apk` dari halaman [**GitHub Releases Terbaru**](https://github.com/ShikoChik0/mathrush/releases/latest).
+2. Buka file `.apk` di HP Android kamu (izinkan *Install from unknown sources* jika diminta pertama kali).
+3. Aplikasi mendukung **Native Google Sign-In**, penyimpanan **100% offline**, serta update versi menimpa langsung tanpa menghapus data lokal.
+
+---
+
 ## 🚀 Menjalankan Secara Lokal
 
 ### Prasyarat
@@ -108,10 +119,14 @@ cp .env.example .env
 npm run dev
 ```
 
-### Build Produksi
+### Build Produksi (Web & Android APK)
 ```bash
+# Build versi Web / PWA
 npm run build
-npm run preview
+
+# Build & sinkronkan aset ke proyek Capacitor Android
+npm run build:apk
+npx cap open android
 ```
 
 ---
@@ -122,10 +137,11 @@ npm run preview
 - [x] Anti-Cheat Server-Side (Supabase RPC + RLS) & Google OAuth
 - [x] Offline-First PWA (Dexie.js + Service Worker + Auto-Sync)
 - [x] Smart Telemetry AI Coach & 14+ Perpustakaan Trik Interaktif
-- [x] Mode Adu Link Teman (Seeded RNG Soal Kembar)
-- [x] Deploy Produksi (mathrush.nekos.my.id via Nginx + Cloudflare Tunnel)
-- [ ] Packaging Android APK via Capacitor + GitHub Actions Releases
-- [ ] Dukungan Google Sign-In Native di Android (release.keystore & SHA-1)
+- [x] Mode Adu Link Teman (*Seeded RNG* Soal Kembar)
+- [x] Deploy Produksi (`mathrush.nekos.my.id` via Nginx + Cloudflare Tunnel)
+- [x] Packaging **Android APK** via Capacitor & publikasi di GitHub Releases
+- [x] Dukungan **Google Sign-In Native** di Android (`release.keystore` & SHA-1)
+- [ ] **Android App Links (`assetlinks.json`)** agar link Adu Teman terbuka langsung di APK
 
 ---
 
