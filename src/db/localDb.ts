@@ -90,7 +90,14 @@ export function getWibWeeklyKey(nowMs: number = Date.now()): string {
     return `weekly_${target.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-export function getWibCountdowns(nowMs: number = Date.now()): { dailyText: string; weeklyText: string } {
+export function getWibCountdowns(nowMs: number = Date.now()): {
+    dailyHours: number;
+    dailyMinutes: number;
+    weeklyDays: number;
+    weeklyHours: number;
+    dailyText: string;
+    weeklyText: string;
+} {
     const wib = new Date(nowMs + 7 * 3600 * 1000);
     const secsToday = wib.getUTCHours() * 3600 + wib.getUTCMinutes() * 60 + wib.getUTCSeconds();
     const dailyRem = Math.max(0, 86400 - secsToday);
@@ -105,6 +112,10 @@ export function getWibCountdowns(nowMs: number = Date.now()): { dailyText: strin
     const wH = Math.floor((weeklyRem % 86400) / 3600);
 
     return {
+        dailyHours: dH,
+        dailyMinutes: dM,
+        weeklyDays: wD,
+        weeklyHours: wH,
         dailyText: `${dH}j ${dM}m`,
         weeklyText: `${wD}h ${wH}j`,
     };

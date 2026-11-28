@@ -10,6 +10,8 @@ import {
   type DuelPlayerStatus,
   type DuelRoom,
 } from '../services/duelService';
+import { useAppPreferences } from '../i18n/AppPreferencesContext';
+import type { TranslationDictionary } from '../i18n/id';
 
 interface DuelRoomViewProps {
   initialRoom: DuelRoom;
@@ -21,30 +23,33 @@ interface DuelRoomViewProps {
   onClose: () => void;
 }
 
-const DIFFICULTY_LABELS: Record<string, string> = {
-  basic: 'Mudah (1×)',
-  easy: 'Mudah (1×)',
-  mudah: 'Mudah (1×)',
-  medium: 'Sedang (3×)',
-  sedang: 'Sedang (3×)',
-  hard: 'Sulit (8×)',
-  sulit: 'Sulit (8×)',
-  insane: 'Insane (20×)',
-};
-
-function formatDurationMs(ms: number | null): string {
-  if (ms === null || ms < 0) return '-';
-  const totalSec = ms / 1000;
-  if (totalSec < 60) return `${totalSec.toFixed(1)} dtk`;
-  const mins = Math.floor(totalSec / 60);
-  const remSec = (totalSec % 60).toFixed(0).padStart(2, '0');
-  return `${mins}m ${remSec}d`;
+function getDifficultyLabel(rawDiff: string, t: TranslationDictionary): string {
+  const key = rawDiff.toLowerCase();
+  if (key === 'basic' || key === 'easy' || key === 'mudah') return t.difficulties.easy.fullLabel;
+  if (key === 'medium' || key === 'sedang') return t.difficulties.medium.fullLabel;
+  if (key === 'hard' || key === 'sulit') return t.difficulties.hard.fullLabel;
+  if (key === 'insane') return t.difficulties.insane.fullLabel;
+  return rawDiff;
 }
 
-function getStatusBadge(status: DuelPlayerStatus, hasPlayer: boolean, darkMode: boolean) {
+function formatDurationMs(ms: number | null, t: TranslationDictionary): string {
+  if (ms === null || ms < 0) return '-';
+  const totalSec = ms / 1000;
+  if (totalSec < 60) return `${totalSec.toFixed(1)} ${t.common.secShort}`;
+  const mins = Math.floor(totalSec / 60);
+  const remSec = (totalSec % 60).toFixed(0).padStart(2, '0');
+  return `${mins}m ${remSec}${t.common.secCompact}`;
+}
+
+function getStatusBadge(
+  status: DuelPlayerStatus,
+  hasPlayer: boolean,
+  darkMode: boolean,
+  t: TranslationDictionary
+) {
   if (!hasPlayer) {
     return {
-      text: 'Menunggu lawan',
+      text: t.duelRoom.statusWaitingOpponent,
       cls: darkMode
         ? 'bg-slate-800 text-slate-400 border-slate-700'
         : 'bg-slate-100 text-slate-500 border-slate-200',
@@ -53,7 +58,7 @@ function getStatusBadge(status: DuelPlayerStatus, hasPlayer: boolean, darkMode: 
   }
   if (status === 'finished') {
     return {
-      text: 'Selesai',
+      text: t.duelRoom.statusFinished,
       cls: darkMode
         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
         : 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -62,7 +67,7 @@ function getStatusBadge(status: DuelPlayerStatus, hasPlayer: boolean, darkMode: 
   }
   if (status === 'playing') {
     return {
-      text: 'Sedang mengerjakan...',
+      text: t.duelRoom.statusPlaying,
       cls: darkMode
         ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
         : 'bg-amber-50 text-amber-700 border-amber-200',
@@ -70,7 +75,7 @@ function getStatusBadge(status: DuelPlayerStatus, hasPlayer: boolean, darkMode: 
     };
   }
   return {
-    text: 'Belum mulai',
+    text: t.duelRoom.statusNotStarted,
     cls: darkMode
       ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
       : 'bg-indigo-50 text-indigo-700 border-indigo-200',
@@ -82,11 +87,14 @@ export function DuelRoomView({
   initialRoom,
   myPlayerId,
   myPlayerName,
-  darkMode = false,
+  darkMode: darkModeProp,
   onStartPlay,
   onRoomUpdated,
   onClose,
 }: DuelRoomViewProps) {
+  const { language, darkMode: ctxDark, t, formatText } = useAppPreferences();
+  const darkMode = darkModeProp ?? ctxDark;
+
   const [room, setRoom] = useState<DuelRoom>(initialRoom);
   const [copied, setCopied] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -142,10 +150,9 @@ export function DuelRoomView({
   const isOpponent = room.opponent_id === myPlayerId;
   const isSpectator = !isCreator && !isOpponent && room.opponent_id !== null;
 
-  // Perspektif "Saya" vs "Lawan" (jika spectator: Creator di kiri, Opponent di kanan)
   const leftPlayer = isOpponent
     ? {
-        label: 'Kamu',
+        label: t.duelRoom.youLabel,
         name: room.opponent_name ?? myPlayerName,
         status: room.opponent_status,
         score: room.opponent_score,
@@ -154,7 +161,7 @@ export function DuelRoomView({
         joined: true,
       }
     : {
-        label: isCreator ? 'Kamu (Pembuat)' : 'Pembuat Room',
+        label: isCreator ? t.duelRoom.youCreatorLabel : t.duelRoom.creatorLabel,
         name: room.creator_name,
         status: room.creator_status,
         score: room.creator_score,
@@ -165,7 +172,7 @@ export function DuelRoomView({
 
   const rightPlayer = isOpponent
     ? {
-        label: 'Lawan (Pembuat)',
+        label: t.duelRoom.opponentCreatorLabel,
         name: room.creator_name,
         status: room.creator_status,
         score: room.creator_score,
@@ -174,8 +181,8 @@ export function DuelRoomView({
         joined: true,
       }
     : {
-        label: isCreator ? 'Lawan' : 'Penantang',
-        name: room.opponent_name ?? 'Menunggu Teman...',
+        label: isCreator ? t.duelRoom.opponentLabel : t.duelRoom.challengerLabel,
+        name: room.opponent_name ?? t.duelRoom.waitingFriendDots,
         status: room.opponent_status,
         score: room.opponent_score,
         correct: room.opponent_correct,
@@ -189,7 +196,6 @@ export function DuelRoomView({
       ? room.opponent_status
       : 'waiting';
 
-  // Masuk ke Layar Hasil jika saya sudah selesai, atau jika saya penonton
   const showResultScreen = myStatus === 'finished' || isSpectator;
 
   const leftScore = leftPlayer.score ?? 0;
@@ -214,32 +220,31 @@ export function DuelRoomView({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setErrorMsg('Gagal menyalin link. Salin manual dari kotak di atas.');
+      setErrorMsg(t.duelRoom.copyFailed);
     }
   };
 
   const handleShareNative = async () => {
     const modeDesc =
       room.mode === 'sprint'
-        ? `${room.target_value} Soal Sprint`
-        : `${room.target_value} Detik Mode Waktu`;
-    const diffDesc = DIFFICULTY_LABELS[room.difficulty.toLowerCase()] ?? room.difficulty;
+        ? formatText(t.duelRoom.shareModeSprint, { count: room.target_value })
+        : formatText(t.duelRoom.shareModeTime, { sec: room.target_value });
+    const diffDesc = getDifficultyLabel(room.difficulty, t);
 
-    const shareTitle = 'Tantangan Duel MathRush ⚡';
-    const shareText = `Ayo adu hitung cepat di MathRush (${modeDesc} • ${diffDesc})! Soal kita 100% kembar:`;
+    const shareTitle = t.duelRoom.shareTitle;
+    const shareText = formatText(t.duelRoom.shareText, { mode: modeDesc, diff: diffDesc });
 
-    // 1. Di dalam APK Android -> Buka Native Share Sheet (WA, Discord, Telegram, dll.)
+    // 1. Di dalam APK Android -> Buka Native Share Sheet
     if (Capacitor.isNativePlatform()) {
       try {
         await Share.share({
           title: shareTitle,
           text: shareText,
           url: shareUrl,
-          dialogTitle: 'Bagikan Link Duel MathRush',
+          dialogTitle: t.duelRoom.shareDialogTitle,
         });
         return;
       } catch {
-        // Abaikan jika user menutup/batal memilih aplikasi di Share Sheet
         return;
       }
     }
@@ -272,7 +277,7 @@ export function DuelRoomView({
         onRoomUpdated?.(latest);
       }
     } catch (err) {
-      setErrorMsg(formatDuelError(err, 'Gagal menyegarkan data room. Cek koneksi internet.'));
+      setErrorMsg(formatDuelError(err, t.duelRoom.refreshFailedFallback, language));
     } finally {
       setRefreshing(false);
     }
@@ -287,7 +292,7 @@ export function DuelRoomView({
       onRoomUpdated?.(updated);
       onStartPlay(updated);
     } catch (err) {
-      setErrorMsg(formatDuelError(err, 'Gagal memulai duel.'));
+      setErrorMsg(formatDuelError(err, t.duelRoom.startFailedFallback, language));
     } finally {
       setJoining(false);
     }
@@ -301,21 +306,21 @@ export function DuelRoomView({
     : 'border-slate-200/80 bg-slate-50';
   const mutedText = darkMode ? 'text-slate-400' : 'text-slate-500';
 
-  const leftBadge = getStatusBadge(leftPlayer.status, leftPlayer.joined, darkMode);
-  const rightBadge = getStatusBadge(rightPlayer.status, rightPlayer.joined, darkMode);
+  const leftBadge = getStatusBadge(leftPlayer.status, leftPlayer.joined, darkMode, t);
+  const rightBadge = getStatusBadge(rightPlayer.status, rightPlayer.joined, darkMode, t);
 
   const modeLabel =
     room.mode === 'sprint'
-      ? `Mode Sprint • ${room.target_value} Soal`
-      : `Mode Waktu • ${room.target_value} Detik`;
-  const diffLabel = DIFFICULTY_LABELS[room.difficulty.toLowerCase()] ?? room.difficulty;
+      ? formatText(t.duelRoom.specSprint, { count: room.target_value })
+      : formatText(t.duelRoom.specTime, { sec: room.target_value });
+  const diffLabel = getDifficultyLabel(room.difficulty, t);
 
   return (
     <div className={`rounded-2xl border p-5 shadow-sm ${cardBg}`}>
       {/* Header Room */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600/15 px-2.5 py-1 text-xs font-bold text-indigo-400">
               <span className="h-2 w-2 rounded-full bg-indigo-500" aria-hidden="true" />
               Room #{room.code}
@@ -325,7 +330,7 @@ export function DuelRoomView({
             </span>
           </div>
           <h2 className="mt-2 text-lg font-extrabold tracking-tight">
-            {showResultScreen ? 'Hasil Duel Live (1 vs 1)' : 'Lobby Duel 1 vs 1'}
+            {showResultScreen ? t.duelRoom.titleResult : t.duelRoom.titleLobby}
           </h2>
         </div>
 
@@ -340,7 +345,7 @@ export function DuelRoomView({
                 : 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            {refreshing ? 'Menyegarkan...' : 'Segarkan'}
+            {refreshing ? t.common.refreshing : t.common.refresh}
           </button>
           <button
             type="button"
@@ -351,12 +356,12 @@ export function DuelRoomView({
                 : 'border-slate-200 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            Kembali
+            {t.common.back}
           </button>
         </div>
       </div>
 
-      {/* Banner Hasil (hanya muncul di Layar Hasil) */}
+      {/* Banner Hasil */}
       {showResultScreen && (
         <div
           aria-live="polite"
@@ -382,51 +387,44 @@ export function DuelRoomView({
             <>
               <div className="flex items-center justify-center gap-2 text-sm font-bold">
                 <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400" aria-hidden="true" />
-                <span>Lawan Belum Selesai</span>
+                <span>{t.duelRoom.bannerWaitingTitle}</span>
               </div>
-              <p className="mt-1 text-xs opacity-85">
-                Biarkan halaman ini terbuka — skor lawan akan langsung muncul otomatis begitu
-                mereka selesai mengerjakan!
-              </p>
+              <p className="mt-1 text-xs opacity-85">{t.duelRoom.bannerWaitingDesc}</p>
             </>
           ) : isSpectator ? (
-            <p className="text-sm font-extrabold">Duel Selesai — Mode Penonton</p>
+            <p className="text-sm font-extrabold">{t.duelRoom.bannerSpectatorTitle}</p>
           ) : outcome === 'win' ? (
             <>
-              <p className="text-base font-extrabold">Kamu Menang Duel!</p>
+              <p className="text-base font-extrabold">{t.duelRoom.bannerWinTitle}</p>
               <p className="mt-0.5 text-xs opacity-85">
-                Skor kamu mengungguli {rightPlayer.name} pada paket soal yang 100% kembar.
+                {formatText(t.duelRoom.bannerWinDesc, { name: rightPlayer.name })}
               </p>
             </>
           ) : outcome === 'lose' ? (
             <>
-              <p className="text-base font-extrabold">{rightPlayer.name} Menang!</p>
-              <p className="mt-0.5 text-xs opacity-85">
-                Tantang balik dengan membuat Room Duel baru di tab Duel.
+              <p className="text-base font-extrabold">
+                {formatText(t.duelRoom.bannerLoseTitle, { name: rightPlayer.name })}
               </p>
+              <p className="mt-0.5 text-xs opacity-85">{t.duelRoom.bannerLoseDesc}</p>
             </>
           ) : (
             <>
-              <p className="text-base font-extrabold">Hasil Seri Sempurna!</p>
-              <p className="mt-0.5 text-xs opacity-85">
-                Skor dan kecepatan kalian sama persis.
-              </p>
+              <p className="text-base font-extrabold">{t.duelRoom.bannerDrawTitle}</p>
+              <p className="mt-0.5 text-xs opacity-85">{t.duelRoom.bannerDrawDesc}</p>
             </>
           )}
         </div>
       )}
 
-      {/* Kotak Bagikan Link (muncul di Lobby, atau di Hasil jika lawan belum masuk/selesai) */}
+      {/* Kotak Bagikan Link */}
       {(!showResultScreen || !bothFinished) && (
         <div className={`mt-4 rounded-xl border p-3.5 ${subCardBg}`}>
-          <p className={`text-xs font-semibold ${mutedText}`}>
-            Bagikan link duel ini ke WhatsApp / Discord temanmu:
-          </p>
+          <p className={`text-xs font-semibold ${mutedText}`}>{t.duelRoom.shareBoxPrompt}</p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               readOnly
-              aria-label="Link Room Duel"
+              aria-label={t.duelRoom.shareBoxAria}
               value={shareUrl}
               onFocus={(e) => e.currentTarget.select()}
               className={`w-full rounded-xl border px-3 py-2 font-mono text-xs outline-none ${
@@ -441,7 +439,7 @@ export function DuelRoomView({
                 onClick={() => void handleCopyLink()}
                 className="flex-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-500 active:scale-[0.98] sm:flex-none cursor-pointer"
               >
-                {copied ? 'Tersalin!' : 'Salin Link'}
+                {copied ? t.common.copied : t.common.copyLink}
               </button>
               <button
                 type="button"
@@ -452,7 +450,7 @@ export function DuelRoomView({
                     : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
                 }`}
               >
-                Bagikan
+                {t.common.share}
               </button>
             </div>
           </div>
@@ -461,7 +459,7 @@ export function DuelRoomView({
 
       {/* Kartu Head-to-Head (1 vs 1) */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2" aria-live="polite">
-        {/* Kartu Kiri (Kamu / Pembuat) */}
+        {/* Kartu Kiri */}
         <div className={`rounded-2xl border p-4 ${subCardBg}`}>
           <div className="flex items-center justify-between gap-2">
             <span className={`text-[11px] font-bold uppercase tracking-wider ${mutedText}`}>
@@ -481,40 +479,40 @@ export function DuelRoomView({
           <div className="mt-4 border-t border-slate-500/15 pt-3">
             {leftPlayer.status === 'finished' ? (
               <>
-                <p className={`text-[11px] font-medium ${mutedText}`}>Skor Akhir</p>
+                <p className={`text-[11px] font-medium ${mutedText}`}>{t.duelRoom.finalScoreLabel}</p>
                 <p className="text-3xl font-black text-indigo-500 tabular-nums">
-                  {(leftPlayer.score ?? 0).toLocaleString('id-ID')}
+                  {(leftPlayer.score ?? 0).toLocaleString(t.locale)}
                 </p>
                 <div className={`mt-2 flex items-center gap-3 text-xs tabular-nums ${mutedText}`}>
                   <span>
-                    Benar:{' '}
+                    {t.common.correctWord}:{' '}
                     <strong className={darkMode ? 'text-slate-200' : 'text-slate-800'}>
                       {leftPlayer.correct ?? 0}
                     </strong>
                   </span>
                   <span>•</span>
                   <span>
-                    Waktu:{' '}
+                    {t.common.timeWord}:{' '}
                     <strong className={darkMode ? 'text-slate-200' : 'text-slate-800'}>
-                      {formatDurationMs(leftPlayer.timeMs)}
+                      {formatDurationMs(leftPlayer.timeMs, t)}
                     </strong>
                   </span>
                 </div>
               </>
             ) : (
               <div className="py-2">
-                <p className={`text-lg font-extrabold ${mutedText}`}>Belum selesai</p>
+                <p className={`text-lg font-extrabold ${mutedText}`}>{t.duelRoom.notFinishedYet}</p>
                 <p className={`mt-0.5 text-xs ${mutedText}`}>
                   {leftPlayer.status === 'playing'
-                    ? 'Sedang mengerjakan soal duel...'
-                    : 'Tekan Mulai untuk mengerjakan soal.'}
+                    ? t.duelRoom.leftPlayingSub
+                    : t.duelRoom.leftReadySub}
                 </p>
               </div>
             )}
           </div>
         </div>
 
-        {/* Kartu Kanan (Lawan) */}
+        {/* Kartu Kanan */}
         <div className={`rounded-2xl border p-4 ${subCardBg}`}>
           <div className="flex items-center justify-between gap-2">
             <span className={`text-[11px] font-bold uppercase tracking-wider ${mutedText}`}>
@@ -534,35 +532,35 @@ export function DuelRoomView({
           <div className="mt-4 border-t border-slate-500/15 pt-3">
             {rightPlayer.status === 'finished' ? (
               <>
-                <p className={`text-[11px] font-medium ${mutedText}`}>Skor Akhir</p>
+                <p className={`text-[11px] font-medium ${mutedText}`}>{t.duelRoom.finalScoreLabel}</p>
                 <p className="text-3xl font-black text-emerald-500 tabular-nums">
-                  {(rightPlayer.score ?? 0).toLocaleString('id-ID')}
+                  {(rightPlayer.score ?? 0).toLocaleString(t.locale)}
                 </p>
                 <div className={`mt-2 flex items-center gap-3 text-xs tabular-nums ${mutedText}`}>
                   <span>
-                    Benar:{' '}
+                    {t.common.correctWord}:{' '}
                     <strong className={darkMode ? 'text-slate-200' : 'text-slate-800'}>
                       {rightPlayer.correct ?? 0}
                     </strong>
                   </span>
                   <span>•</span>
                   <span>
-                    Waktu:{' '}
+                    {t.common.timeWord}:{' '}
                     <strong className={darkMode ? 'text-slate-200' : 'text-slate-800'}>
-                      {formatDurationMs(rightPlayer.timeMs)}
+                      {formatDurationMs(rightPlayer.timeMs, t)}
                     </strong>
                   </span>
                 </div>
               </>
             ) : (
               <div className="py-2">
-                <p className={`text-lg font-extrabold ${mutedText}`}>Belum selesai</p>
+                <p className={`text-lg font-extrabold ${mutedText}`}>{t.duelRoom.notFinishedYet}</p>
                 <p className={`mt-0.5 text-xs ${mutedText}`}>
                   {!rightPlayer.joined
-                    ? 'Menunggu lawan membuka link duel.'
+                    ? t.duelRoom.rightWaitingOpenSub
                     : rightPlayer.status === 'playing'
-                      ? 'Lawan sedang mengerjakan soal sekarang...'
-                      : 'Lawan sudah masuk, belum memulai soal.'}
+                      ? t.duelRoom.rightPlayingSub
+                      : t.duelRoom.rightJoinedIdleSub}
                 </p>
               </div>
             )}
@@ -587,15 +585,12 @@ export function DuelRoomView({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
           >
             {joining
-              ? 'Menyiapkan Soal Kembar...'
+              ? t.duelRoom.preparingBtn
               : isCreator
-                ? 'Mulai Kerjakan Sekarang'
-                : 'Gabung & Mulai Duel Sekarang'}
+                ? t.duelRoom.startCreatorBtn
+                : t.duelRoom.startOpponentBtn}
           </button>
-          <p className={`mt-2 text-center text-[11px] ${mutedText}`}>
-            Kamu tidak harus menunggu lawan mulai duluan — siapa saja bisa mengerjakan lebih dulu
-            dan skor akhir otomatis tersinkron.
-          </p>
+          <p className={`mt-2 text-center text-[11px] ${mutedText}`}>{t.duelRoom.asyncHint}</p>
         </div>
       )}
     </div>

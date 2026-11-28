@@ -1,78 +1,129 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck, FileText } from 'lucide-react';
+import { useAppPreferences } from '../i18n/AppPreferencesContext';
+
+function LegalTopBar({ darkMode }: { darkMode: boolean }) {
+  const { language, setLanguage, t } = useAppPreferences();
+  return (
+    <div className="flex items-center justify-between gap-2 mb-6">
+      <Link
+        to="/"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-500 hover:text-indigo-400"
+      >
+        <ArrowLeft className="w-4 h-4" /> {t.legal.backToApp}
+      </Link>
+      <div
+        className={`inline-flex rounded-xl border p-0.5 text-xs font-extrabold ${
+          darkMode ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-200'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setLanguage('id')}
+          className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+            language === 'id'
+              ? 'bg-indigo-600 text-white'
+              : darkMode
+              ? 'text-slate-400 hover:text-slate-200'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          ID
+        </button>
+        <button
+          type="button"
+          onClick={() => setLanguage('en')}
+          className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+            language === 'en'
+              ? 'bg-indigo-600 text-white'
+              : darkMode
+              ? 'text-slate-400 hover:text-slate-200'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          EN
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function PrivacyPolicyPage() {
-    return (
-        <div className="min-h-screen bg-[#F8FAFC] text-slate-800 px-4 py-10">
-            <div className="max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-sm">
-                <Link
-                    to="/"
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-700 mb-6"
-                >
-                    <ArrowLeft className="w-4 h-4" /> Kembali ke MathRush
-                </Link>
+  const { darkMode, t } = useAppPreferences();
+  const bgCls = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#F8FAFC] text-slate-800';
+  const cardCls = darkMode
+    ? 'bg-slate-900 border-slate-800 shadow-none'
+    : 'bg-white border-slate-200 shadow-sm';
+  const headingCls = darkMode ? 'text-white' : 'text-slate-900';
+  const bodyCls = darkMode ? 'text-slate-300' : 'text-slate-600';
+  const mutedCls = darkMode ? 'text-slate-400' : 'text-slate-500';
 
-                <div className="flex items-center gap-3 mb-4">
-                    <ShieldCheck className="w-7 h-7 text-indigo-600" />
-                    <h1 className="text-2xl font-extrabold text-slate-900">Kebijakan Privasi MathRush</h1>
-                </div>
-                <p className="text-xs text-slate-500 mb-6">Terakhir diperbarui: November 2026 · mathrush.nekos.my.id</p>
+  return (
+    <div className={`min-h-screen px-4 py-10 transition-colors ${bgCls}`}>
+      <div className={`max-w-2xl mx-auto rounded-3xl border p-6 sm:p-10 ${cardCls}`}>
+        <LegalTopBar darkMode={darkMode} />
 
-                <div className="space-y-4 text-sm leading-relaxed text-slate-600">
-                    <p>
-                        MathRush adalah aplikasi latihan hitung cepat gratis untuk semua kalangan usia. Kami menghargai privasi Anda dan hanya mengumpulkan data minimal yang diperlukan agar fitur sinkronisasi lintas perangkat dan papan peringkat berjalan dengan baik.
-                    </p>
-                    <h2 className="text-base font-bold text-slate-900 pt-2">1. Data yang Kami Kumpulkan</h2>
-                    <ul className="list-disc pl-5 space-y-1">
-                        <li><strong>Mode Tamu (Offline):</strong> Seluruh data skor, statistik, dan riwayat 30 permainan terakhir disimpan 100% secara lokal di perangkat Anda (IndexedDB) dan tidak dikirim ke server.</li>
-                        <li><strong>Login Google (Opsional):</strong> Jika Anda memilih masuk menggunakan akun Google, kami menyimpan ID akun, Nama Tampilan, Foto Profil Google, Bio yang Anda tulis, statistik permainan, progres Misi (Quest XP), serta Rekor Skor Murni untuk Top 10 Leaderboard.</li>
-                    </ul>
-                    <h2 className="text-base font-bold text-slate-900 pt-2">2. Penggunaan Data</h2>
-                    <p>
-                        Data hanya digunakan untuk menyinkronkan progres antar perangkat (Web dan Android) serta menampilkan nama, level, dan skor pada Papan Peringkat Global. Kami tidak pernah menjual data pengguna dan aplikasi ini bebas iklan pelacak pihak ketiga.
-                    </p>
-                    <h2 className="text-base font-bold text-slate-900 pt-2">3. Penghapusan Akun & Data</h2>
-                    <p>
-                        Anda dapat menghapus seluruh data lokal maupun menghapus akun beserta seluruh rekaman data Anda di server secara permanen kapan saja melalui menu <strong>Profil → Pengaturan → Hapus Akun & Data Cloud</strong> di dalam aplikasi.
-                    </p>
-                </div>
-            </div>
+        <div className="flex items-center gap-3 mb-4">
+          <ShieldCheck className="w-7 h-7 text-indigo-500" />
+          <h1 className={`text-2xl font-extrabold ${headingCls}`}>{t.legal.privacyTitle}</h1>
         </div>
-    );
+        <p className={`text-xs mb-6 ${mutedCls}`}>{t.legal.lastUpdated}</p>
+
+        <div className={`space-y-4 text-sm leading-relaxed ${bodyCls}`}>
+          <p>{t.legal.privacyIntro}</p>
+          <h2 className={`text-base font-bold pt-2 ${headingCls}`}>{t.legal.privacySec1Title}</h2>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>
+              <strong>{t.legal.privacySec1GuestTitle}</strong> {t.legal.privacySec1GuestBody}
+            </li>
+            <li>
+              <strong>{t.legal.privacySec1GoogleTitle}</strong> {t.legal.privacySec1GoogleBody}
+            </li>
+          </ul>
+          <h2 className={`text-base font-bold pt-2 ${headingCls}`}>{t.legal.privacySec2Title}</h2>
+          <p>{t.legal.privacySec2Body}</p>
+          <h2 className={`text-base font-bold pt-2 ${headingCls}`}>{t.legal.privacySec3Title}</h2>
+          <p>
+            {t.legal.privacySec3BodyBefore}
+            <strong>{t.legal.privacySec3BodyPath}</strong>
+            {t.legal.privacySec3BodyAfter}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function TermsOfServicePage() {
-    return (
-        <div className="min-h-screen bg-[#F8FAFC] text-slate-800 px-4 py-10">
-            <div className="max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-sm">
-                <Link
-                    to="/"
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-700 mb-6"
-                >
-                    <ArrowLeft className="w-4 h-4" /> Kembali ke MathRush
-                </Link>
+  const { darkMode, t } = useAppPreferences();
+  const bgCls = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#F8FAFC] text-slate-800';
+  const cardCls = darkMode
+    ? 'bg-slate-900 border-slate-800 shadow-none'
+    : 'bg-white border-slate-200 shadow-sm';
+  const headingCls = darkMode ? 'text-white' : 'text-slate-900';
+  const bodyCls = darkMode ? 'text-slate-300' : 'text-slate-600';
+  const mutedCls = darkMode ? 'text-slate-400' : 'text-slate-500';
 
-                <div className="flex items-center gap-3 mb-4">
-                    <FileText className="w-7 h-7 text-indigo-600" />
-                    <h1 className="text-2xl font-extrabold text-slate-900">Syarat & Ketentuan MathRush</h1>
-                </div>
-                <p className="text-xs text-slate-500 mb-6">Terakhir diperbarui: November 2026 · mathrush.nekos.my.id</p>
+  return (
+    <div className={`min-h-screen px-4 py-10 transition-colors ${bgCls}`}>
+      <div className={`max-w-2xl mx-auto rounded-3xl border p-6 sm:p-10 ${cardCls}`}>
+        <LegalTopBar darkMode={darkMode} />
 
-                <div className="space-y-4 text-sm leading-relaxed text-slate-600">
-                    <h2 className="text-base font-bold text-slate-900">1. Permainan yang Adil (Fair Play)</h2>
-                    <p>
-                        Seluruh skor pada Mode Ranked diverifikasi secara otomatis oleh server. Penggunaan skrip otomatis (bot), manipulasi waktu perangkat, atau rekayasa permintaan jaringan untuk memalsukan skor dilarang dan akan ditolak secara otomatis oleh sistem anti-cheat.
-                    </p>
-                    <h2 className="text-base font-bold text-slate-900 pt-2">2. Etika Nama Pengguna & Bio</h2>
-                    <p>
-                        Karena MathRush digunakan oleh berbagai kalangan usia termasuk pelajar, pengguna dilarang menggunakan kata-kata kasar, mengandung SARA, atau tidak pantas pada Nama Pengguna dan Bio profil.
-                    </p>
-                    <h2 className="text-base font-bold text-slate-900 pt-2">3. Layanan Gratis</h2>
-                    <p>
-                        MathRush disediakan secara gratis sebagaimana adanya. Pengelola berhak memperbarui fitur, menyesuaikan sistem misi, atau menghapus skor yang terbukti melanggar aturan permainan yang adil.
-                    </p>
-                </div>
-            </div>
+        <div className="flex items-center gap-3 mb-4">
+          <FileText className="w-7 h-7 text-indigo-500" />
+          <h1 className={`text-2xl font-extrabold ${headingCls}`}>{t.legal.termsTitle}</h1>
         </div>
-    );
+        <p className={`text-xs mb-6 ${mutedCls}`}>{t.legal.lastUpdated}</p>
+
+        <div className={`space-y-4 text-sm leading-relaxed ${bodyCls}`}>
+          <h2 className={`text-base font-bold ${headingCls}`}>{t.legal.termsSec1Title}</h2>
+          <p>{t.legal.termsSec1Body}</p>
+          <h2 className={`text-base font-bold pt-2 ${headingCls}`}>{t.legal.termsSec2Title}</h2>
+          <p>{t.legal.termsSec2Body}</p>
+          <h2 className={`text-base font-bold pt-2 ${headingCls}`}>{t.legal.termsSec3Title}</h2>
+          <p>{t.legal.termsSec3Body}</p>
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -3,6 +3,7 @@ import { Zap, Cloud, CloudOff, User, Brain, BookOpen, Swords, Sparkles } from 'l
 import type { FriendChallengePayload } from '../engine/seededRng';
 import type { DuelRoom } from '../services/duelService';
 import { DownloadApkCard } from './DownloadApkCard';
+import { useAppPreferences } from '../i18n/AppPreferencesContext';
 
 interface WelcomeGateProps {
   darkMode: boolean;
@@ -14,22 +15,73 @@ interface WelcomeGateProps {
 }
 
 export function WelcomeGate({
-  darkMode,
+  darkMode: darkModeProp,
   isOnline,
   pendingChallenge,
   pendingLiveRoom,
   onLoginGoogle,
   onContinueGuest,
 }: WelcomeGateProps) {
+  const { language, darkMode: ctxDark, t, formatText, setLanguage } = useAppPreferences();
+  const darkMode = darkModeProp ?? ctxDark;
+
   const bgMain = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#F8FAFC] text-slate-900';
   const cardCls = darkMode
     ? 'bg-slate-900 border-slate-800'
     : 'bg-white border-slate-200/90 shadow-sm';
   const mutedCls = darkMode ? 'text-slate-400' : 'text-slate-500';
 
+  const roomSpec = pendingLiveRoom
+    ? pendingLiveRoom.mode === 'time'
+      ? `${pendingLiveRoom.target_value} ${t.common.secWord}`
+      : `${pendingLiveRoom.target_value} ${t.common.questionsWord}`
+    : '';
+
   return (
-    <div className={`min-h-screen flex flex-col items-center justify-center px-4 py-10 ${bgMain}`}>
+    <div className={`min-h-screen flex flex-col items-center justify-center px-4 py-8 ${bgMain}`}>
       <div className="w-full max-w-md space-y-5 animate-screen-in">
+        {/* Top Compact Language Switcher (ID | EN) */}
+        <div className="flex justify-end">
+          <div
+            role="group"
+            aria-label={t.preferences.languageLabel}
+            className={`inline-flex rounded-xl border p-0.5 text-xs font-extrabold ${
+              darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
+            <button
+              type="button"
+              data-testid="welcome-lang-id"
+              aria-pressed={language === 'id'}
+              onClick={() => setLanguage('id')}
+              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                language === 'id'
+                  ? 'bg-indigo-600 text-white'
+                  : darkMode
+                  ? 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ID
+            </button>
+            <button
+              type="button"
+              data-testid="welcome-lang-en"
+              aria-pressed={language === 'en'}
+              onClick={() => setLanguage('en')}
+              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                language === 'en'
+                  ? 'bg-indigo-600 text-white'
+                  : darkMode
+                  ? 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              EN
+            </button>
+          </div>
+        </div>
+
         {/* Brand Header */}
         <div className="text-center space-y-2.5">
           <div className="w-16 h-16 mx-auto rounded-3xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30">
@@ -42,44 +94,40 @@ export function WelcomeGate({
             >
               MathRush
             </h1>
-            <span
-              className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
-                }`}
-            >
-              ID v2.1
-            </span>
           </div>
-          <p className={`text-sm leading-relaxed ${mutedCls}`}>
-            Latih kecepatan berhitung mental dari dasar hingga level Insane dengan AI Coach & Perpustakaan Trik.
-          </p>
+          <p className={`text-sm leading-relaxed ${mutedCls}`}>{t.welcome.tagline}</p>
         </div>
 
         {/* Banner Khusus jika datang dari Link Tantangan Teman */}
         {(pendingLiveRoom || pendingChallenge) && (
           <div
-            className={`rounded-2xl border-2 p-4 text-center space-y-1 ${darkMode
+            className={`rounded-2xl border-2 p-4 text-center space-y-1 ${
+              darkMode
                 ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
                 : 'bg-amber-50 border-amber-300 text-amber-900'
-              }`}
+            }`}
           >
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-600">
-              <Swords className="w-4 h-4" aria-hidden="true" /> Tantangan Masuk!
+              <Swords className="w-4 h-4" aria-hidden="true" /> {t.welcome.incomingTitle}
             </div>
             {pendingLiveRoom ? (
               <div className="text-sm font-bold">
-                {pendingLiveRoom.creator_name} menantangmu di Room #{pendingLiveRoom.code} (
-                {pendingLiveRoom.mode === 'time'
-                  ? `${pendingLiveRoom.target_value} Detik`
-                  : `${pendingLiveRoom.target_value} Soal`}
-                )
+                {formatText(t.welcome.incomingRoomText, {
+                  name: pendingLiveRoom.creator_name,
+                  code: pendingLiveRoom.code,
+                  spec: roomSpec,
+                })}
               </div>
             ) : pendingChallenge ? (
               <div className="text-sm font-bold">
-                {pendingChallenge.creatorName} menantangmu di {pendingChallenge.count} soal (Skor:{' '}
-                {pendingChallenge.creatorScore.toLocaleString('id-ID')})
+                {formatText(t.welcome.incomingLegacyText, {
+                  name: pendingChallenge.creatorName,
+                  count: pendingChallenge.count,
+                  score: pendingChallenge.creatorScore.toLocaleString(t.locale),
+                })}
               </div>
             ) : null}
-            <div className="text-xs opacity-80">Pilih masuk di bawah untuk langsung menuju lobby duel soal kembar.</div>
+            <div className="text-xs opacity-80">{t.welcome.incomingHint}</div>
           </div>
         )}
 
@@ -88,16 +136,19 @@ export function WelcomeGate({
           {/* 3 Feature Highlights */}
           <div className="grid grid-cols-3 gap-2 text-center pb-2">
             {[
-              { icon: Brain, label: 'AI Coach', color: 'text-indigo-500' },
-              { icon: BookOpen, label: '14+ Trik', color: 'text-emerald-500' },
-              { icon: Swords, label: 'Adu Link', color: 'text-amber-500' },
+              { icon: Brain, label: t.welcome.featAi, color: 'text-indigo-500' },
+              { icon: BookOpen, label: t.welcome.featTricks, color: 'text-emerald-500' },
+              { icon: Swords, label: t.welcome.featDuel, color: 'text-amber-500' },
             ].map((f) => {
               const Icon = f.icon;
               return (
                 <div
                   key={f.label}
-                  className={`p-2.5 rounded-2xl border ${darkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200/70'
-                    }`}
+                  className={`p-2.5 rounded-2xl border ${
+                    darkMode
+                      ? 'bg-slate-950/60 border-slate-800'
+                      : 'bg-slate-50 border-slate-200/70'
+                  }`}
                 >
                   <Icon className={`w-5 h-5 mx-auto mb-1 ${f.color}`} />
                   <div className="text-[11px] font-bold">{f.label}</div>
@@ -108,6 +159,7 @@ export function WelcomeGate({
 
           {/* Primary: Login Google */}
           <button
+            type="button"
             onClick={onLoginGoogle}
             disabled={!isOnline}
             className="tactile-press w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md shadow-indigo-600/25 border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 cursor-pointer"
@@ -115,55 +167,57 @@ export function WelcomeGate({
             {isOnline ? (
               <>
                 <Cloud className="w-4 h-4" />
-                Masuk dengan Google (Cloud & Top 10)
+                {t.welcome.loginGoogle}
               </>
             ) : (
               <>
                 <CloudOff className="w-4 h-4" />
-                Login Google (Butuh Koneksi Internet)
+                {t.welcome.loginOffline}
               </>
             )}
           </button>
 
           <div className="flex items-center gap-3">
             <div className={`h-px flex-1 ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <span className={`text-[11px] font-bold uppercase ${mutedCls}`}>atau</span>
+            <span className={`text-[11px] font-bold uppercase ${mutedCls}`}>{t.common.or}</span>
             <div className={`h-px flex-1 ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
           </div>
 
           {/* Secondary: Guest Offline */}
           <button
+            type="button"
+            data-testid="welcome-guest-btn"
             onClick={onContinueGuest}
-            className={`tactile-press w-full py-3.5 px-4 rounded-2xl border-2 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer ${darkMode
+            className={`tactile-press w-full py-3.5 px-4 rounded-2xl border-2 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer ${
+              darkMode
                 ? 'bg-slate-950/50 border-slate-700 text-slate-200 hover:border-indigo-500'
                 : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
-              }`}
+            }`}
           >
             <User className="w-4 h-4" />
-            Lanjut sebagai Tamu (100% Offline)
+            {t.welcome.continueGuest}
           </button>
 
           <DownloadApkCard darkMode={darkMode} compact />
 
           <div
-            className={`p-3 rounded-2xl text-[11px] leading-relaxed flex items-start gap-2 ${darkMode ? 'bg-slate-950/70 text-slate-400' : 'bg-indigo-50/60 text-slate-600'
-              }`}
+            className={`p-3 rounded-2xl text-[11px] leading-relaxed flex items-start gap-2 ${
+              darkMode ? 'bg-slate-950/70 text-slate-400' : 'bg-indigo-50/60 text-slate-600'
+            }`}
           >
             <Sparkles className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-            <span>
-              Main sebagai Tamu tetap bisa memakai semua fitur (AI Coach, Trik, Adu Link). Kamu bisa login Google kapan saja nanti tanpa kehilangan progres lokal.
-            </span>
+            <span>{t.welcome.guestNote}</span>
           </div>
         </div>
 
         {/* Footer Legal */}
         <div className={`text-center text-xs space-x-3 ${mutedCls}`}>
           <Link to="/privacy" className="hover:underline">
-            Kebijakan Privasi
+            {t.welcome.privacyPolicy}
           </Link>
           <span>·</span>
           <Link to="/terms" className="hover:underline">
-            Syarat & Ketentuan
+            {t.welcome.termsOfService}
           </Link>
         </div>
       </div>

@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase';
 import type { Difficulty } from '../engine/mathrushEngine';
+import { translateErrorMessage } from '../i18n/errorMapper';
+import { resolveEffectiveLanguage, type AppLanguage } from './preferencesService';
 
 export type DuelPlayerStatus = 'waiting' | 'playing' | 'finished';
 export type DuelRoomMode = 'time' | 'sprint';
@@ -33,16 +35,22 @@ const GUEST_DUEL_ID_KEY = 'mathrush_duel_guest_id';
 
 function requireSupabase() {
   if (!supabase) {
-    throw new Error('Konfigurasi Supabase belum aktif.');
+    throw new Error(
+      translateErrorMessage('Konfigurasi Supabase belum aktif.', resolveEffectiveLanguage())
+    );
   }
   return supabase;
 }
 
 /**
- * Mengekstrak pesan error asli baik dari Error JS maupun PostgrestError Supabase.
+ * Mengekstrak pesan error asli baik dari Error JS maupun PostgrestError Supabase
+ * dan menerjemahkannya sesuai bahasa aktif aplikasi.
  */
-export function formatDuelError(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message) return err.message;
+export function formatDuelError(err: unknown, fallback: string, language?: AppLanguage): string {
+  const lang = language ?? resolveEffectiveLanguage();
+  if (err instanceof Error && err.message) {
+    return translateErrorMessage(err.message, lang);
+  }
   if (
     err &&
     typeof err === 'object' &&
@@ -50,7 +58,7 @@ export function formatDuelError(err: unknown, fallback: string): string {
     typeof (err as { message: unknown }).message === 'string' &&
     (err as { message: string }).message.trim()
   ) {
-    return (err as { message: string }).message;
+    return translateErrorMessage((err as { message: string }).message, lang);
   }
   return fallback;
 }
@@ -129,25 +137,30 @@ export async function createDuelRoom(params: {
   creatorName: string;
 }): Promise<DuelRoom> {
   const client = requireSupabase();
-  const code = generateShortCode(6);
-  const seed = String(Math.floor(Math.random() * 2147483640) + 1);
 
-  const { data, error } = await client
-    .from('duel_rooms')
-    .insert({
-      code,
-      seed,
-      mode: params.mode,
-      difficulty: params.difficulty,
-      target_value: params.targetValue,
-      creator_id: params.creatorId,
-      creator_name: params.creatorName,
-    })
-    .select()
-    .single();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = generateShortCode(6);
+    const seed = String(Math.floor(Math.random() * 2147483640) + 1);
 
-  if (error) throw error;
-  return data as DuelRoom;
+    const { data, error } = await client
+      .from('duel_rooms')
+      .insert({
+        code,
+        seed,
+        mode: params.mode,
+        difficulty: params.difficulty,
+        target_value: params.targetValue,
+        creator_id: params.creatorId,
+        creator_name: params.creatorName,
+      })
+      .select()
+      .single();
+
+    if (!error) return data as DuelRoom;
+    if (error.code !== '23505') throw error;
+  }
+
+  throw new Error('Gagal membuat kode room unik, coba lagi.');
 }
 
 // 2. Ambil Detail Room dari kode `?c=...`

@@ -178,7 +178,17 @@ export function createMathQuestion(
       if (selectedOp === 'div') { b = randInt(4, 12, rng); numericAnswer = randInt(6, 16, rng); a = b * numericAnswer; display = `${a} ÷ ${b}`; }
     } else {
       if (selectedOp === 'add') { a = randInt(120, 650, rng); b = randInt(110, 550, rng); numericAnswer = a + b; display = `${a} + ${b}`; }
-      if (selectedOp === 'sub') { a = randInt(150, 800, rng); b = randInt(80, 600, rng); numericAnswer = a - b; display = `${a} - ${b}`; }
+      if (selectedOp === 'sub') {
+        a = randInt(150, 800, rng);
+        b = randInt(80, 600, rng);
+        if (a < b) {
+          [a, b] = [b, a];
+        } else if (a === b) {
+          a += randInt(5, 30, rng);
+        }
+        numericAnswer = a - b;
+        display = `${a} - ${b}`;
+      }
       if (selectedOp === 'mul') { a = randInt(14, 35, rng); b = randInt(12, 25, rng); numericAnswer = a * b; display = `${a} × ${b}`; }
       if (selectedOp === 'div') { b = randInt(12, 24, rng); numericAnswer = randInt(11, 29, rng); a = b * numericAnswer; display = `${a} ÷ ${b}`; }
     }
@@ -341,26 +351,40 @@ export function summarizeGameSession(
   };
 }
 
+export type RankKey = 'novice' | 'fast' | 'mentalist' | 'calculator' | 'grandmaster';
+
 export function calculateUserLevel(totalQuestXp: number): {
   level: number;
   currentLevelXp: number;
   nextLevelXp: number;
   rankTitle: string;
+  rankKey: RankKey;
 } {
   const level = Math.floor(Math.sqrt(totalQuestXp / 120)) + 1;
   const currentLevelStartXp = Math.pow(level - 1, 2) * 120;
   const nextLevelStartXp = Math.pow(level, 2) * 120;
 
   let rankTitle = 'Pemula Kilat';
-  if (level >= 50) rankTitle = 'Grandmaster MathRush';
-  else if (level >= 30) rankTitle = 'Kalkulator Hidup';
-  else if (level >= 15) rankTitle = 'Ahli Mentalist';
-  else if (level >= 5) rankTitle = 'Penghitung Cepat';
+  let rankKey: RankKey = 'novice';
+  if (level >= 50) {
+    rankTitle = 'Grandmaster MathRush';
+    rankKey = 'grandmaster';
+  } else if (level >= 30) {
+    rankTitle = 'Kalkulator Hidup';
+    rankKey = 'calculator';
+  } else if (level >= 15) {
+    rankTitle = 'Ahli Mentalist';
+    rankKey = 'mentalist';
+  } else if (level >= 5) {
+    rankTitle = 'Penghitung Cepat';
+    rankKey = 'fast';
+  }
 
   return {
     level,
     currentLevelXp: totalQuestXp - currentLevelStartXp,
     nextLevelXp: nextLevelStartXp - currentLevelStartXp,
     rankTitle,
+    rankKey,
   };
 }

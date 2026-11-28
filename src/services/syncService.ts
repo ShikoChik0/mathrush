@@ -10,6 +10,15 @@ import {
   type LocalProfile,
 } from '../db/localDb';
 import type { Difficulty, QuestionLog } from '../engine/mathrushEngine';
+import { formatI18nTemplate, translateErrorMessage } from '../i18n/errorMapper';
+import { id as idDict } from '../i18n/id';
+import { en as enDict } from '../i18n/en';
+import {
+  clearPreferencesDirtyOnLogout,
+  reconcilePreferencesWithCloud,
+  resolveEffectiveLanguage,
+  type CloudPreferencesRecord,
+} from './preferencesService';
 
 export interface LeaderboardEntry {
   mode_key: string;
@@ -81,30 +90,52 @@ export async function logoutAndClearLocal(): Promise<LocalProfile> {
   if (supabase) {
     await supabase.auth.signOut();
   }
+  clearPreferencesDirtyOnLogout();
   return clearAllLocalData();
 }
 
 export async function deleteCloudAccountAndLocal(): Promise<LocalProfile> {
-  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const lang = resolveEffectiveLanguage();
+  if (!supabase) {
+    throw new Error(translateErrorMessage('Supabase tidak aktif.', lang));
+  }
   const { error } = await supabase.rpc('delete_my_account');
-  if (error) throw error;
-  await supabase.auth.signOut();
+  if (error) {
+    throw new Error(translateErrorMessage(error.message, lang));
+  }
+  if (Capacitor.isNativePlatform()) {
+    await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+  }
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+  clearPreferencesDirtyOnLogout();
   return clearAllLocalData();
 }
 
 export async function updateProfileOnline(username: string, bio: string): Promise<LocalProfile> {
   const local = await getOrInitLocalProfile();
-  const updated: LocalProfile = { ...local, username, bio };
-  await localDb.profiles.put(updated);
-
   if (supabase && local.userId && navigator.onLine) {
     const { error } = await supabase.rpc('update_my_profile', {
       p_username: username,
       p_bio: bio,
     });
-    if (error) throw error;
+    if (error) {
+      throw new Error(translateErrorMessage(error.message, resolveEffectiveLanguage()));
+    }
   }
+
+  const updated: LocalProfile = { ...local, username, bio };
+  await localDb.profiles.put(updated);
   return updated;
+}
+
+function isPermanentRankedSyncError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const msg = error.message ?? '';
+  if (msg.includes('Harus login')) return false;
+  if (error.code === 'P0001') return true;
+  return /Jumlah soal tidak sesuai|Total durasi melebihi|Log sesi tidak valid|Mode tidak valid|Kesulitan tidak valid|Anomali waktu|Kecepatan menjawab|Manipulasi jawaban/i.test(
+    msg
+  );
 }
 
 export async function submitRankedToCloudOrQueue(
@@ -115,9 +146,7 @@ export async function submitRankedToCloudOrQueue(
   const local = await getOrInitLocalProfile();
 
   if (!supabase || !local.userId || !navigator.onLine) {
-    if (local.userId) {
-      await localDb.pendingSync.add({ modeKey, difficulty, logs, createdAt: Date.now() });
-    }
+    await localDb.pendingSync.add({ modeKey, difficulty, logs, createdAt: Date.now() });
     return { synced: false };
   }
 
@@ -137,131 +166,169 @@ export async function submitRankedToCloudOrQueue(
   });
 
   if (error) {
-    return { synced: false, errorMsg: error.message };
+    if (!isPermanentRankedSyncError(error)) {
+      await localDb.pendingSync.add({ modeKey, difficulty, logs, createdAt: Date.now() });
+    }
+    return {
+      synced: false,
+      errorMsg: translateErrorMessage(error.message, resolveEffectiveLanguage()),
+    };
   }
 
   return { synced: true, isNewPb: Boolean(data?.is_new_pb) };
 }
 
+let activeSyncPromise: Promise<LocalProfile> | null = null;
+
 export async function syncWithSupabase(): Promise<LocalProfile> {
-  const local = await getOrInitLocalProfile();
-  if (!isSupabaseConfigured || !supabase || !navigator.onLine) return local;
+  if (activeSyncPromise) return activeSyncPromise;
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
+  activeSyncPromise = (async () => {
+    const local = await getOrInitLocalProfile();
+    if (!isSupabaseConfigured || !supabase || !navigator.onLine) return local;
 
-  // PENTING: Jangan pernah hapus data lokal jika session belum siap/kosong
-  // Penghapusan lokal hanya boleh terjadi lewat tombol Logout / Reset manual
-  if (!session?.user) {
-    return local;
-  }
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
 
-  const uid = session.user.id;
-  const meta = session.user.user_metadata as Record<string, unknown> | undefined;
-
-  const googleName =
-    (typeof meta?.full_name === 'string' && meta.full_name.trim()) ||
-    (typeof meta?.name === 'string' && meta.name.trim()) ||
-    null;
-
-  const googleAvatar =
-    (typeof meta?.avatar_url === 'string' && meta.avatar_url.trim()) ||
-    (typeof meta?.picture === 'string' && meta.picture.trim()) ||
-    null;
-
-  const isDefaultLocalName =
-    local.username === 'Tamu MathRush' || local.username === 'Pemain MathRush';
-
-  const baseProfile: LocalProfile = {
-    ...local,
-    userId: uid,
-    username: !isDefaultLocalName ? local.username : (googleName ?? local.username),
-    avatarUrl: local.avatarUrl || googleAvatar,
-  };
-  await localDb.profiles.put(baseProfile);
-
-  // 1. Kirim semua antrean pendingSync offline ke RPC Anti-Cheat
-  const pending = await localDb.pendingSync.toArray();
-  for (const item of pending) {
-    const rpcPayload = item.logs.map((l) => ({
-      op: l.op,
-      a: l.a,
-      b: l.b,
-      ans: l.numericAnswer,
-      time_ms: l.timeTakenMs,
-      is_correct: l.isCorrect,
-    }));
-    const { error } = await supabase.rpc('submit_ranked_session', {
-      p_mode_key: item.modeKey,
-      p_difficulty: item.difficulty,
-      p_logs: rpcPayload,
-    });
-    if (!error && item.id !== undefined) {
-      await localDb.pendingSync.delete(item.id);
+    // PENTING: Jangan pernah hapus data lokal jika session belum siap/kosong
+    // Penghapusan lokal hanya boleh terjadi lewat tombol Logout / Reset manual
+    if (!session?.user) {
+      return local;
     }
-  }
 
-  // 2. Tarik profil & klaim Misi WIB via RPC aman get_my_profile
-  const { data: rpcData, error: rpcErr } = await supabase.rpc('get_my_profile');
+    const uid = session.user.id;
+    const meta = session.user.user_metadata as Record<string, unknown> | undefined;
 
-  if (rpcErr) {
-    console.warn('[MathRush Sync] Gagal memanggil get_my_profile:', rpcErr.message);
-    return baseProfile;
-  }
+    const googleName =
+      (typeof meta?.full_name === 'string' && meta.full_name.trim()) ||
+      (typeof meta?.name === 'string' && meta.name.trim()) ||
+      null;
 
-  const cloudProfile = rpcData?.profile as Record<string, unknown> | undefined;
-  const claims = (rpcData?.claims as { quest_id: string; period_key: string }[] | undefined) ?? [];
+    const googleAvatar =
+      (typeof meta?.avatar_url === 'string' && meta.avatar_url.trim()) ||
+      (typeof meta?.picture === 'string' && meta.picture.trim()) ||
+      null;
 
-  if (cloudProfile) {
-    const rawCloudName = typeof cloudProfile.username === 'string' ? cloudProfile.username : null;
-    const cloudNameValid =
-      rawCloudName && rawCloudName !== 'Pemain MathRush' ? rawCloudName : null;
+    const isDefaultLocalName =
+      local.username === 'Tamu MathRush' ||
+      local.username === 'MathRush Guest' ||
+      local.username === 'Pemain MathRush';
 
-    const cloudFastest =
-      typeof cloudProfile.fastest_answer_ms === 'number' ? cloudProfile.fastest_answer_ms : null;
-
-    const merged: LocalProfile = {
-      id: 1,
+    const baseProfile: LocalProfile = {
+      ...local,
       userId: uid,
-      username: cloudNameValid || googleName || baseProfile.username,
-      avatarUrl:
-        (typeof cloudProfile.avatar_url === 'string' && cloudProfile.avatar_url) ||
-        googleAvatar ||
-        baseProfile.avatarUrl,
-      bio: (typeof cloudProfile.bio === 'string' && cloudProfile.bio) || baseProfile.bio,
-      questXp: Math.max(baseProfile.questXp, Number(cloudProfile.quest_xp || 0)),
-      totalPureScore: Math.max(baseProfile.totalPureScore, Number(cloudProfile.total_pure_score || 0)),
-      gamesPlayed: Math.max(baseProfile.gamesPlayed, Number(cloudProfile.games_played || 0)),
-      totalSolved: Math.max(baseProfile.totalSolved, Number(cloudProfile.total_questions_solved || 0)),
-      totalSkipped: Math.max(baseProfile.totalSkipped, Number(cloudProfile.total_questions_skipped || 0)),
-      fastestAnswerMs:
-        cloudFastest && baseProfile.fastestAnswerMs
-          ? Math.min(cloudFastest, baseProfile.fastestAnswerMs)
-          : cloudFastest ?? baseProfile.fastestAnswerMs,
-      lastKnownTimestamp: Math.max(baseProfile.lastKnownTimestamp, Date.now()),
-      clockTampered: false,
+      username: !isDefaultLocalName ? local.username : (googleName ?? local.username),
+      avatarUrl: local.avatarUrl || googleAvatar,
     };
-    await localDb.profiles.put(merged);
+    await localDb.profiles.put(baseProfile);
 
-    for (const c of claims) {
-      const key = `${c.quest_id}_${c.period_key}`;
-      const existingQ = await localDb.quests.get(key);
-      await localDb.quests.put({
-        id: key,
-        questId: c.quest_id,
-        periodKey: c.period_key,
-        type: c.period_key.startsWith('daily_') ? 'daily' : 'weekly',
-        progress: existingQ?.progress ?? 999999,
-        claimedLocal: true,
-        claimedCloud: true,
+    // 1. Kirim semua antrean pendingSync offline/tamu ke RPC Anti-Cheat
+    const pending = await localDb.pendingSync.toArray();
+    for (const item of pending) {
+      const rpcPayload = item.logs.map((l) => ({
+        op: l.op,
+        a: l.a,
+        b: l.b,
+        ans: l.numericAnswer,
+        time_ms: l.timeTakenMs,
+        is_correct: l.isCorrect,
+      }));
+      const { error } = await supabase.rpc('submit_ranked_session', {
+        p_mode_key: item.modeKey,
+        p_difficulty: item.difficulty,
+        p_logs: rpcPayload,
       });
+      if ((!error || isPermanentRankedSyncError(error)) && item.id !== undefined) {
+        await localDb.pendingSync.delete(item.id);
+      }
     }
 
-    return merged;
-  }
+    // 1b. Sinkronkan klaim misi offline yang masih dalam periode WIB aktif saat ini
+    const currentDailyKey = getWibDailyKey();
+    const currentWeeklyKey = getWibWeeklyKey();
+    const localQuests = await localDb.quests.toArray();
+    for (const q of localQuests) {
+      if (!q.claimedLocal || q.claimedCloud) continue;
+      const activePeriodKey = q.type === 'daily' ? currentDailyKey : currentWeeklyKey;
+      if (q.periodKey !== activePeriodKey) continue;
 
-  return baseProfile;
+      const { error: claimErr } = await supabase.rpc('claim_quest_reward', {
+        p_quest_id: q.questId,
+        p_quest_type: q.type,
+      });
+      if (!claimErr || claimErr.code === '23505' || /duplicate|unique/i.test(claimErr.message ?? '')) {
+        await localDb.quests.put({ ...q, claimedCloud: true });
+      }
+    }
+
+    // 2. Tarik profil & klaim Misi WIB via RPC aman get_my_profile
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('get_my_profile');
+
+    if (rpcErr) {
+      console.warn('[MathRush Sync] Gagal memanggil get_my_profile:', rpcErr.message);
+      return baseProfile;
+    }
+
+    const cloudProfile = rpcData?.profile as Record<string, unknown> | undefined;
+    const claims = (rpcData?.claims as { quest_id: string; period_key: string }[] | undefined) ?? [];
+
+    if (cloudProfile) {
+      const rawCloudName = typeof cloudProfile.username === 'string' ? cloudProfile.username : null;
+      const cloudNameValid =
+        rawCloudName && rawCloudName !== 'Pemain MathRush' ? rawCloudName : null;
+
+      const cloudFastest =
+        typeof cloudProfile.fastest_answer_ms === 'number' ? cloudProfile.fastest_answer_ms : null;
+
+      const merged: LocalProfile = {
+        id: 1,
+        userId: uid,
+        username: cloudNameValid || googleName || baseProfile.username,
+        avatarUrl:
+          (typeof cloudProfile.avatar_url === 'string' && cloudProfile.avatar_url) ||
+          googleAvatar ||
+          baseProfile.avatarUrl,
+        bio: (typeof cloudProfile.bio === 'string' && cloudProfile.bio) || baseProfile.bio,
+        questXp: Math.max(baseProfile.questXp, Number(cloudProfile.quest_xp || 0)),
+        totalPureScore: Math.max(baseProfile.totalPureScore, Number(cloudProfile.total_pure_score || 0)),
+        gamesPlayed: Math.max(baseProfile.gamesPlayed, Number(cloudProfile.games_played || 0)),
+        totalSolved: Math.max(baseProfile.totalSolved, Number(cloudProfile.total_questions_solved || 0)),
+        totalSkipped: Math.max(baseProfile.totalSkipped, Number(cloudProfile.total_questions_skipped || 0)),
+        fastestAnswerMs:
+          cloudFastest && baseProfile.fastestAnswerMs
+            ? Math.min(cloudFastest, baseProfile.fastestAnswerMs)
+            : cloudFastest ?? baseProfile.fastestAnswerMs,
+        lastKnownTimestamp: Math.max(baseProfile.lastKnownTimestamp, Date.now()),
+        clockTampered: false,
+      };
+      await localDb.profiles.put(merged);
+
+      await reconcilePreferencesWithCloud(cloudProfile as CloudPreferencesRecord);
+
+      for (const c of claims) {
+        const key = `${c.quest_id}_${c.period_key}`;
+        const existingQ = await localDb.quests.get(key);
+        await localDb.quests.put({
+          id: key,
+          questId: c.quest_id,
+          periodKey: c.period_key,
+          type: c.period_key.startsWith('daily_') ? 'daily' : 'weekly',
+          progress: existingQ?.progress ?? 999999,
+          claimedLocal: true,
+          claimedCloud: true,
+        });
+      }
+
+      return merged;
+    }
+
+    return baseProfile;
+  })().finally(() => {
+    activeSyncPromise = null;
+  });
+
+  return activeSyncPromise;
 }
 
 export async function claimQuestRewardService(
@@ -269,9 +336,11 @@ export async function claimQuestRewardService(
   questType: 'daily' | 'weekly',
   xpReward: number
 ): Promise<{ success: boolean; message: string }> {
+  const lang = resolveEffectiveLanguage();
+  const dict = lang === 'en' ? enDict : idDict;
   const local = await getOrInitLocalProfile();
   if (local.clockTampered) {
-    return { success: false, message: 'Jam perangkat terdeteksi tidak sinkron. Perbaiki jam HP/PC dahulu.' };
+    return { success: false, message: dict.toasts.clockTamperedQuest };
   }
 
   const periodKey = questType === 'daily' ? getWibDailyKey() : getWibWeeklyKey();
@@ -279,7 +348,7 @@ export async function claimQuestRewardService(
   const state = await localDb.quests.get(id);
 
   if (state?.claimedLocal) {
-    return { success: false, message: 'Hadiah misi ini sudah diklaim untuk periode ini.' };
+    return { success: false, message: dict.toasts.questAlreadyClaimed };
   }
 
   let cloudClaimed = false;
@@ -289,7 +358,7 @@ export async function claimQuestRewardService(
       p_quest_type: questType,
     });
     if (error) {
-      return { success: false, message: 'Misi sudah pernah diklaim di perangkat lain atau belum valid.' };
+      return { success: false, message: dict.toasts.questClaimInvalidOrClaimed };
     }
     cloudClaimed = true;
   }
@@ -309,7 +378,10 @@ export async function claimQuestRewardService(
     questXp: local.questXp + xpReward,
   });
 
-  return { success: true, message: `+${xpReward} Quest XP berhasil diklaim!` };
+  return {
+    success: true,
+    message: formatI18nTemplate(dict.toasts.questClaimSuccess, { xp: xpReward }),
+  };
 }
 
 export async function fetchTop10Leaderboard(
@@ -317,13 +389,10 @@ export async function fetchTop10Leaderboard(
   difficulty: Difficulty
 ): Promise<LeaderboardEntry[]> {
   if (!supabase || !navigator.onLine) return [];
-  const { data, error } = await supabase
-    .from('top_10_leaderboard')
-    .select('*')
-    .eq('mode_key', modeKey)
-    .eq('difficulty', difficulty)
-    .lte('global_rank', 10)
-    .order('global_rank', { ascending: true });
+  const { data, error } = await supabase.rpc('get_top_10_leaderboard', {
+    p_mode_key: modeKey,
+    p_difficulty: difficulty,
+  });
 
   if (error || !data) return [];
   return data as LeaderboardEntry[];

@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { useAppPreferences } from '../i18n/AppPreferencesContext';
 
 const APK_RELEASE_URL = 'https://github.com/ShikoChik0/mathrush/releases/latest';
 
@@ -7,7 +8,10 @@ interface DownloadApkCardProps {
   compact?: boolean;
 }
 
-export function DownloadApkCard({ darkMode = false, compact = false }: DownloadApkCardProps) {
+export function DownloadApkCard({ darkMode: darkModeProp, compact = false }: DownloadApkCardProps) {
+  const { darkMode: ctxDark, t } = useAppPreferences();
+  const darkMode = darkModeProp ?? ctxDark;
+
   // Jangan pernah tampilkan di dalam APK Android
   if (Capacitor.isNativePlatform()) return null;
 
@@ -40,10 +44,10 @@ export function DownloadApkCard({ darkMode = false, compact = false }: DownloadA
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
-        <span>Download Aplikasi Android (APK)</span>
+        <span>{t.apk.downloadAndroid}</span>
         {isAndroidBrowser && (
           <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">
-            Rekomendasi
+            {t.apk.recommended}
           </span>
         )}
       </a>
@@ -84,16 +88,16 @@ export function DownloadApkCard({ darkMode = false, compact = false }: DownloadA
         <div className="text-left">
           <div className="flex flex-wrap items-center gap-2">
             <p className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              Install MathRush di Android
+              {t.apk.installTitle}
             </p>
             {isAndroidBrowser && (
               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500">
-                Native APK
+                {t.apk.nativeApkBadge}
               </span>
             )}
           </div>
           <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-            Login Google instan, lebih ringan &amp; bisa dimainkan 100% offline.
+            {t.apk.installSub}
           </p>
         </div>
       </div>
@@ -105,7 +109,7 @@ export function DownloadApkCard({ darkMode = false, compact = false }: DownloadA
             : 'bg-emerald-600 text-white group-hover:bg-emerald-700'
         }`}
       >
-        Unduh
+        {t.apk.downloadBtn}
       </span>
     </a>
   );

@@ -27,3 +27,5 @@ dist-ssr
 *.jks
 android/app/release/
 android/app/build/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

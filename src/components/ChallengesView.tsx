@@ -23,6 +23,7 @@ import type { FriendChallengePayload } from '../engine/seededRng';
 import type { DuelRoom, DuelRoomMode } from '../services/duelService';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { DuelRoomView } from './DuelRoomView';
+import { useAppPreferences } from '../i18n/AppPreferencesContext';
 
 interface ChallengesViewProps {
   darkMode: boolean;
@@ -32,7 +33,14 @@ interface ChallengesViewProps {
   myDuelPlayerId: string;
   levelInfo: { level: number; rankTitle: string };
   questStates: Record<string, LocalQuestState>;
-  wibCountdowns: { dailyText: string; weeklyText: string };
+  wibCountdowns: {
+    dailyHours: number;
+    dailyMinutes: number;
+    weeklyDays: number;
+    weeklyHours: number;
+    dailyText: string;
+    weeklyText: string;
+  };
   pendingChallenge: FriendChallengePayload | null;
   activeDuelRoom: DuelRoom | null;
   duelRoomHistory: DuelRoom[];
@@ -43,27 +51,13 @@ interface ChallengesViewProps {
   onStartDuelGame: (room: DuelRoom) => void;
   onClaimQuest: (questId: string, type: 'daily' | 'weekly', xpReward: number) => void;
   onCreateLiveRoom: (mode: DuelRoomMode, difficulty: Difficulty, targetValue: number) => Promise<void>;
-  onOpenCodeOrLink: (rawInput: string) => Promise<boolean>;
+  onOpenCodeOrLink: (rawInput: string) => Promise<{ ok: boolean; errorMsg?: string }>;
   onRefreshDuelHistory: () => void;
   onAcceptFriendDuel: (payload: FriendChallengePayload) => void;
 }
 
-const DIFF_LABELS: Record<Difficulty, string> = {
-  easy: 'Mudah (1x)',
-  medium: 'Sedang (3x)',
-  hard: 'Sulit (8x)',
-  insane: 'Insane (20x)',
-};
-
-function formatRoomSpec(room: DuelRoom): string {
-  const modeText =
-    room.mode === 'time' ? `Mode Waktu · ${room.target_value} Detik` : `Mode Sprint · ${room.target_value} Soal`;
-  const diffText = DIFF_LABELS[room.difficulty] ?? room.difficulty;
-  return `${modeText} · ${diffText}`;
-}
-
 export function ChallengesView({
-  darkMode,
+  darkMode: darkModeProp,
   isOnline,
   initialSubTab = 'duel',
   profile,
@@ -85,6 +79,9 @@ export function ChallengesView({
   onRefreshDuelHistory,
   onAcceptFriendDuel,
 }: ChallengesViewProps) {
+  const { darkMode: ctxDark, t, formatText } = useAppPreferences();
+  const darkMode = darkModeProp ?? ctxDark;
+
   const [subTab, setSubTab] = useState<'duel' | 'quests'>(initialSubTab);
   const [duelMode, setDuelMode] = useState<DuelRoomMode>('sprint');
   const [duelDiff, setDuelDiff] = useState<Difficulty>('medium');
@@ -109,6 +106,16 @@ export function ChallengesView({
     ? 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-800'
     : 'bg-slate-100/90 text-slate-600 border-slate-200 hover:bg-slate-200/70';
 
+  const getDiffLabel = (d: Difficulty) => t.difficulties[d]?.fullLabel ?? d;
+
+  const formatRoomSpec = (room: DuelRoom): string => {
+    const modeText =
+      room.mode === 'time'
+        ? `${t.modes.ranked_timed} · ${room.target_value} ${t.common.secWord}`
+        : `${t.modes.ranked_sprint} · ${room.target_value} ${t.common.questionsWord}`;
+    return `${modeText} · ${getDiffLabel(room.difficulty)}`;
+  };
+
   const claimableCount = QUEST_DEFINITIONS.filter((q) => {
     const st = questStates[q.id];
     return (st?.progress ?? 0) >= q.target && !st?.claimedLocal;
@@ -116,17 +123,17 @@ export function ChallengesView({
 
   const handleJoinFromPaste = async () => {
     if (!pasteInput.trim()) {
-      setPasteError('Masukkan link atau kode room duel terlebih dahulu.');
+      setPasteError(t.challenges.pasteRequiredError);
       return;
     }
     setPasteError(null);
     setIsOpeningPaste(true);
     try {
-      const ok = await onOpenCodeOrLink(pasteInput);
-      if (ok) {
+      const res = await onOpenCodeOrLink(pasteInput);
+      if (res.ok) {
         setPasteInput('');
       } else {
-        setPasteError('Link atau kode room tidak valid / tidak ditemukan.');
+        setPasteError(res.errorMsg ?? t.challenges.pasteInvalidError);
       }
     } finally {
       setIsOpeningPaste(false);
@@ -134,10 +141,21 @@ export function ChallengesView({
   };
 
   const canUseLiveDuel = isOnline && isSupabaseConfigured;
+  const displayName =
+    profile.username === 'Tamu MathRush' ? t.common.guestProfileName : profile.username || t.common.guestProfileName;
+
+  const dailyCountdownText = formatText(t.challenges.countdownDailyFormat, {
+    h: wibCountdowns.dailyHours,
+    m: wibCountdowns.dailyMinutes,
+  });
+  const weeklyCountdownText = formatText(t.challenges.countdownWeeklyFormat, {
+    d: wibCountdowns.weeklyDays,
+    h: wibCountdowns.weeklyHours,
+  });
 
   return (
     <div key="screen-challenges" className="space-y-4 animate-screen-in">
-      {/* Sub-Tab Switcher: Adu Link Teman | Misi Harian & Mingguan */}
+      {/* Sub-Tab Switcher: Duel | Misi XP */}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -146,7 +164,7 @@ export function ChallengesView({
             subTab === 'duel' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
           }`}
         >
-          <Swords className="w-4 h-4" aria-hidden="true" /> Adu Link Teman
+          <Swords className="w-4 h-4" aria-hidden="true" /> {t.challenges.tabDuel}
         </button>
         <button
           type="button"
@@ -155,7 +173,7 @@ export function ChallengesView({
             subTab === 'quests' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
           }`}
         >
-          <Award className="w-4 h-4" aria-hidden="true" /> Misi (XP)
+          <Award className="w-4 h-4" aria-hidden="true" /> {t.challenges.tabQuests}
           {claimableCount > 0 && (
             <span className="w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
               {claimableCount}
@@ -171,7 +189,7 @@ export function ChallengesView({
             <DuelRoomView
               initialRoom={activeDuelRoom}
               myPlayerId={myDuelPlayerId}
-              myPlayerName={profile.username || 'Tamu MathRush'}
+              myPlayerName={displayName}
               darkMode={darkMode}
               onStartPlay={(room) => onStartDuelGame(room)}
               onClose={() => {
@@ -193,20 +211,24 @@ export function ChallengesView({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-600">
-                        <Swords className="w-4 h-4" aria-hidden="true" /> Tantangan Masuk untuk Kamu!
+                        <Swords className="w-4 h-4" aria-hidden="true" /> {t.challenges.incomingTitle}
                       </div>
                       <h3 className="text-lg sm:text-xl font-extrabold mt-1">
-                        {pendingChallenge.creatorName} menantangmu berduel!
+                        {formatText(t.challenges.incomingHeading, {
+                          name: pendingChallenge.creatorName,
+                        })}
                       </h3>
                       <p className={`text-xs mt-1 ${mutedCls}`}>
-                        Kamu akan mengerjakan <strong>{pendingChallenge.count} soal kembar</strong> yang 100% sama persis di level{' '}
-                        <strong>{DIFF_LABELS[pendingChallenge.difficulty]}</strong>.
+                        {formatText(t.challenges.incomingDesc, {
+                          count: pendingChallenge.count,
+                          diff: getDiffLabel(pendingChallenge.difficulty),
+                        })}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={onDismissPending}
-                      aria-label="Tutup tantangan masuk"
+                      aria-label={t.challenges.closeIncomingAria}
                       className={`p-2 rounded-xl border cursor-pointer ${pillInactive}`}
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
@@ -216,21 +238,22 @@ export function ChallengesView({
                   <div className="grid grid-cols-3 gap-2">
                     <div className={`p-3 rounded-2xl border text-center ${cardCls}`}>
                       <div className="text-base font-extrabold text-indigo-500 tabular-nums">
-                        {pendingChallenge.creatorScore.toLocaleString('id-ID')}
+                        {pendingChallenge.creatorScore.toLocaleString(t.locale)}
                       </div>
-                      <div className={`text-[11px] ${mutedCls}`}>Skor Target</div>
+                      <div className={`text-[11px] ${mutedCls}`}>{t.challenges.targetScore}</div>
                     </div>
                     <div className={`p-3 rounded-2xl border text-center ${cardCls}`}>
                       <div className="text-base font-extrabold tabular-nums">
                         {pendingChallenge.creatorAccuracy}%
                       </div>
-                      <div className={`text-[11px] ${mutedCls}`}>Akurasi Lawan</div>
+                      <div className={`text-[11px] ${mutedCls}`}>{t.challenges.opponentAccuracy}</div>
                     </div>
                     <div className={`p-3 rounded-2xl border text-center ${cardCls}`}>
                       <div className="text-base font-extrabold tabular-nums">
-                        {(pendingChallenge.creatorAvgMs / 1000).toFixed(2)}d
+                        {(pendingChallenge.creatorAvgMs / 1000).toFixed(2)}
+                        {t.common.secCompact}
                       </div>
-                      <div className={`text-[11px] ${mutedCls}`}>Rata-rata Lawan</div>
+                      <div className={`text-[11px] ${mutedCls}`}>{t.challenges.opponentAvg}</div>
                     </div>
                   </div>
 
@@ -239,50 +262,58 @@ export function ChallengesView({
                     onClick={() => onAcceptFriendDuel(pendingChallenge)}
                     className="tactile-press w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-amber-700"
                   >
-                    <Play className="w-4 h-4 fill-slate-950" aria-hidden="true" /> Terima Tantangan & Kalahkan Skornya!
+                    <Play className="w-4 h-4 fill-slate-950" aria-hidden="true" />{' '}
+                    {t.challenges.acceptAndBeat}
                   </button>
                 </div>
               )}
 
-              {/* Buat Room Duel Baru (Bisa Kirim Link Duluan & Skor Live!) */}
+              {/* Buat Room Duel Baru */}
               <div className={`rounded-3xl border p-5 sm:p-6 space-y-5 ${cardCls}`}>
                 <div>
                   <h2 className="text-xl font-extrabold flex items-center gap-2">
-                    <Users className="w-5 h-5 text-indigo-500" aria-hidden="true" /> Buat Room Duel 1 vs 1 (Live)
+                    <Users className="w-5 h-5 text-indigo-500" aria-hidden="true" />{' '}
+                    {t.challenges.createRoomTitle}
                   </h2>
                   <p className={`text-xs mt-1 leading-relaxed ${mutedCls}`}>
-                    Buat room &amp; kirim link ke WhatsApp atau Discord temanmu terlebih dahulu. Kalian bebas mulai duluan atau barengan—soal dijamin <strong>100% kembar</strong> dan skor lawan muncul otomatis secara <em>real-time</em>!
+                    {t.challenges.createRoomDesc}
                   </p>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <div className={`text-xs font-bold mb-2 ${mutedCls}`}>1. Pilih Mode Duel:</div>
+                    <div className={`text-xs font-bold mb-2 ${mutedCls}`}>{t.challenges.step1Mode}</div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setDuelMode('sprint')}
                         className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${
-                          duelMode === 'sprint' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+                          duelMode === 'sprint'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : pillInactive
                         }`}
                       >
-                        <Flame className="w-3.5 h-3.5" aria-hidden="true" /> Mode Sprint (Jumlah Soal)
+                        <Flame className="w-3.5 h-3.5" aria-hidden="true" />{' '}
+                        {t.challenges.duelModeSprint}
                       </button>
                       <button
                         type="button"
                         onClick={() => setDuelMode('time')}
                         className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${
-                          duelMode === 'time' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+                          duelMode === 'time'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : pillInactive
                         }`}
                       >
-                        <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Mode Waktu (Durasi)
+                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />{' '}
+                        {t.challenges.duelModeTime}
                       </button>
                     </div>
                   </div>
 
                   <div>
                     <div className={`text-xs font-bold mb-2 ${mutedCls}`}>
-                      {duelMode === 'sprint' ? '2. Pilih Jumlah Soal Kembar:' : '2. Pilih Durasi Duel:'}
+                      {duelMode === 'sprint' ? t.challenges.step2Sprint : t.challenges.step2Time}
                     </div>
                     {duelMode === 'sprint' ? (
                       <div className="flex flex-wrap gap-2">
@@ -292,10 +323,12 @@ export function ChallengesView({
                             key={cnt}
                             onClick={() => setDuelSprintCount(cnt)}
                             className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
-                              duelSprintCount === cnt ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+                              duelSprintCount === cnt
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                : pillInactive
                             }`}
                           >
-                            {cnt} Soal
+                            {cnt} {t.common.questionsWord}
                           </button>
                         ))}
                       </div>
@@ -307,10 +340,12 @@ export function ChallengesView({
                             key={sec}
                             onClick={() => setDuelTimeSec(sec)}
                             className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
-                              duelTimeSec === sec ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+                              duelTimeSec === sec
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                : pillInactive
                             }`}
                           >
-                            {sec} Detik
+                            {sec} {t.common.secWord}
                           </button>
                         ))}
                       </div>
@@ -318,7 +353,7 @@ export function ChallengesView({
                   </div>
 
                   <div>
-                    <div className={`text-xs font-bold mb-2 ${mutedCls}`}>3. Pilih Tingkat Kesulitan:</div>
+                    <div className={`text-xs font-bold mb-2 ${mutedCls}`}>{t.challenges.step3Diff}</div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(['easy', 'medium', 'hard', 'insane'] as Difficulty[]).map((d) => (
                         <button
@@ -326,10 +361,12 @@ export function ChallengesView({
                           key={d}
                           onClick={() => setDuelDiff(d)}
                           className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                            duelDiff === d ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+                            duelDiff === d
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : pillInactive
                           }`}
                         >
-                          {DIFF_LABELS[d]}
+                          {getDiffLabel(d)}
                         </button>
                       ))}
                     </div>
@@ -343,8 +380,8 @@ export function ChallengesView({
                     }`}
                   >
                     {!isSupabaseConfigured
-                      ? 'Konfigurasi Supabase belum aktif di .env.'
-                      : 'Mode Offline aktif — hubungkan internet untuk membuat Room Duel Live.'}
+                      ? t.challenges.supabaseMissing
+                      : t.challenges.offlineRoomNotice}
                   </div>
                 )}
 
@@ -362,32 +399,36 @@ export function ChallengesView({
                 >
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                   {isCreatingRoom
-                    ? 'Membuat Room Duel...'
-                    : `Buat Room & Dapatkan Link (${
-                        duelMode === 'sprint' ? `${duelSprintCount} Soal` : `${duelTimeSec} Detik`
-                      })`}
+                    ? t.challenges.creatingRoomBtn
+                    : formatText(t.challenges.createRoomBtn, {
+                        spec:
+                          duelMode === 'sprint'
+                            ? `${duelSprintCount} ${t.common.questionsWord}`
+                            : `${duelTimeSec} ${t.common.secWord}`,
+                      })}
                 </button>
 
                 <div className={`text-[11px] text-center ${mutedCls}`}>
-                  Fair Play: Skor Room Duel dihitung adil untuk Head-to-Head, namun tidak dikirim ke Top 10 Global.
+                  {t.challenges.fairPlayNote}
                 </div>
               </div>
 
               {/* Tempel Link / Kode Room dari Teman */}
               <div className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${cardCls}`}>
                 <h3 className="font-extrabold text-sm flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-indigo-500" aria-hidden="true" /> Punya Link / Kode Room dari Teman?
+                  <Link2 className="w-4 h-4 text-indigo-500" aria-hidden="true" />{' '}
+                  {t.challenges.pasteSectionTitle}
                 </h3>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
-                    aria-label="Link atau kode room duel"
+                    aria-label={t.challenges.pasteAria}
                     value={pasteInput}
                     onChange={(e) => {
                       setPasteInput(e.target.value);
                       if (pasteError) setPasteError(null);
                     }}
-                    placeholder="Tempel link https://mathrush.nekos.my.id/?c=... atau kode 6 huruf"
+                    placeholder={t.challenges.pastePlaceholder}
                     className={`flex-1 px-4 py-2.5 rounded-xl border text-xs sm:text-sm outline-none ${cardCls}`}
                   />
                   <button
@@ -396,7 +437,7 @@ export function ChallengesView({
                     onClick={() => void handleJoinFromPaste()}
                     className="tactile-press px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-extrabold shrink-0 cursor-pointer disabled:opacity-50"
                   >
-                    {isOpeningPaste ? 'Memuat...' : 'Buka Duel'}
+                    {isOpeningPaste ? t.common.loading : t.challenges.openDuelBtn}
                   </button>
                 </div>
                 {pasteError && <div className="text-xs font-bold text-rose-500">{pasteError}</div>}
@@ -407,10 +448,8 @@ export function ChallengesView({
                 <div className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${cardCls}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h3 className="font-extrabold text-sm">Riwayat Room Duel Terbaru</h3>
-                      <p className={`text-[11px] ${mutedCls}`}>
-                        Cek status atau hasil akhir room duel yang pernah kamu buat atau ikuti.
-                      </p>
+                      <h3 className="font-extrabold text-sm">{t.challenges.historyTitle}</h3>
+                      <p className={`text-[11px] ${mutedCls}`}>{t.challenges.historySub}</p>
                     </div>
                     <button
                       type="button"
@@ -422,15 +461,17 @@ export function ChallengesView({
                         className={`w-3.5 h-3.5 ${duelHistoryLoading ? 'animate-spin' : ''}`}
                         aria-hidden="true"
                       />
-                      Segarkan
+                      {t.common.refresh}
                     </button>
                   </div>
 
                   {duelHistoryLoading && duelRoomHistory.length === 0 ? (
-                    <div className={`py-5 text-center text-xs ${mutedCls}`}>Memuat riwayat room duel...</div>
+                    <div className={`py-5 text-center text-xs ${mutedCls}`}>
+                      {t.challenges.historyLoading}
+                    </div>
                   ) : duelRoomHistory.length === 0 ? (
                     <div className={`py-5 text-center text-xs ${mutedCls}`}>
-                      Belum ada riwayat Room Duel. Buat room pertama kamu di atas!
+                      {t.challenges.historyEmpty}
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -441,32 +482,43 @@ export function ChallengesView({
                         const oppStatus = isCreator ? room.opponent_status : room.creator_status;
                         const oppScore = isCreator ? room.opponent_score : room.creator_score;
                         const oppName = isCreator
-                          ? room.opponent_name ?? 'Menunggu Teman'
+                          ? room.opponent_name ?? t.challenges.waitingFriend
                           : room.creator_name;
 
-                        let badgeText = 'Belum Selesai';
+                        let badgeText = t.duelRoom.notFinishedYet;
                         let badgeCls = darkMode
                           ? 'bg-amber-500/15 text-amber-300'
                           : 'bg-amber-100 text-amber-800';
 
                         if (myStatus !== 'finished') {
-                          badgeText = 'Belum Kamu Mulai';
+                          badgeText =
+                            myStatus === 'playing'
+                              ? t.challenges.statusInProgress
+                              : t.challenges.statusNotStarted;
                           badgeCls = darkMode
                             ? 'bg-indigo-500/20 text-indigo-300'
                             : 'bg-indigo-100 text-indigo-700';
                         } else if (oppStatus === 'finished' && myScore !== null && oppScore !== null) {
                           if (myScore > oppScore) {
-                            badgeText = `Menang (${myScore.toLocaleString('id-ID')} vs ${oppScore.toLocaleString('id-ID')})`;
+                            badgeText = formatText(t.challenges.badgeWin, {
+                              my: myScore.toLocaleString(t.locale),
+                              opp: oppScore.toLocaleString(t.locale),
+                            });
                             badgeCls = darkMode
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : 'bg-emerald-100 text-emerald-700';
                           } else if (myScore < oppScore) {
-                            badgeText = `Kalah (${myScore.toLocaleString('id-ID')} vs ${oppScore.toLocaleString('id-ID')})`;
+                            badgeText = formatText(t.challenges.badgeLose, {
+                              my: myScore.toLocaleString(t.locale),
+                              opp: oppScore.toLocaleString(t.locale),
+                            });
                             badgeCls = darkMode
                               ? 'bg-rose-500/20 text-rose-300'
                               : 'bg-rose-100 text-rose-700';
                           } else {
-                            badgeText = `Seri (${myScore.toLocaleString('id-ID')})`;
+                            badgeText = formatText(t.challenges.badgeDraw, {
+                              my: myScore.toLocaleString(t.locale),
+                            });
                             badgeCls = darkMode
                               ? 'bg-amber-500/20 text-amber-300'
                               : 'bg-amber-100 text-amber-800';
@@ -474,8 +526,12 @@ export function ChallengesView({
                         } else {
                           badgeText =
                             oppStatus === 'playing'
-                              ? `Lawan Sedang Main · Skor Kamu ${myScore?.toLocaleString('id-ID') ?? 0}`
-                              : `Lawan Belum Selesai · Skor Kamu ${myScore?.toLocaleString('id-ID') ?? 0}`;
+                              ? formatText(t.challenges.badgeOppPlaying, {
+                                  my: (myScore ?? 0).toLocaleString(t.locale),
+                                })
+                              : formatText(t.challenges.badgeOppPending, {
+                                  my: (myScore ?? 0).toLocaleString(t.locale),
+                                });
                         }
 
                         return (
@@ -488,11 +544,17 @@ export function ChallengesView({
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
                                 <span className="font-mono text-indigo-500">#{room.code}</span>
-                                <span className="truncate">vs {oppName}</span>
+                                <span className="truncate">
+                                  {t.common.vs} {oppName}
+                                </span>
                               </div>
-                              <div className={`text-[11px] mt-0.5 ${mutedCls}`}>{formatRoomSpec(room)}</div>
+                              <div className={`text-[11px] mt-0.5 ${mutedCls}`}>
+                                {formatRoomSpec(room)}
+                              </div>
                             </div>
-                            <span className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold tabular-nums ${badgeCls}`}>
+                            <span
+                              className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold tabular-nums ${badgeCls}`}
+                            >
                               {badgeText}
                             </span>
                           </button>
@@ -513,11 +575,10 @@ export function ChallengesView({
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div>
               <h2 className="text-xl font-extrabold flex items-center gap-2">
-                <Award className="w-5 h-5 text-indigo-500" aria-hidden="true" /> Misi & Level XP
+                <Award className="w-5 h-5 text-indigo-500" aria-hidden="true" />{' '}
+                {t.challenges.questsTitle}
               </h2>
-              <p className={`text-xs mt-0.5 ${mutedCls}`}>
-                Selesaikan misi rutin di Mode Ranked untuk menaikkan Level akunmu.
-              </p>
+              <p className={`text-xs mt-0.5 ${mutedCls}`}>{t.challenges.questsSub}</p>
             </div>
             <div
               className={`px-3.5 py-2 rounded-2xl border text-xs font-extrabold tabular-nums ${
@@ -526,7 +587,7 @@ export function ChallengesView({
                   : 'bg-amber-50 border-amber-200 text-amber-700'
               }`}
             >
-              Lv.{levelInfo.level} · {profile.questXp.toLocaleString('id-ID')} XP
+              Lv.{levelInfo.level} · {profile.questXp.toLocaleString(t.locale)} XP
             </div>
           </div>
 
@@ -537,25 +598,25 @@ export function ChallengesView({
               }`}
             >
               <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Jam perangkat terdeteksi mundur. Klaim Misi dikunci sementara hingga waktu kembali normal.
+              {t.challenges.clockTamperedWarning}
             </div>
           )}
 
           <div className="space-y-6">
             {(['daily', 'weekly'] as const).map((qType) => (
               <div key={qType}>
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between gap-2 mb-3">
                   <h3 className="font-extrabold text-sm">
-                    {qType === 'daily'
-                      ? 'Misi Harian (Reset 00:00 WIB)'
-                      : 'Misi Mingguan (Reset Malam Minggu 00:00 WIB)'}
+                    {qType === 'daily' ? t.challenges.dailyHeader : t.challenges.weeklyHeader}
                   </h3>
                   <span
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                    className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums shrink-0 ${
                       darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    Reset: {qType === 'daily' ? wibCountdowns.dailyText : wibCountdowns.weeklyText}
+                    {formatText(t.challenges.resetCountdownPill, {
+                      time: qType === 'daily' ? dailyCountdownText : weeklyCountdownText,
+                    })}
                   </span>
                 </div>
                 <div className="space-y-2.5">
@@ -568,19 +629,24 @@ export function ChallengesView({
                       <div key={q.id} className={`p-4 rounded-2xl border transition-all ${subCardCls}`}>
                         <div className="flex items-center justify-between gap-3">
                           <div>
-                            <div className="font-bold text-sm">{q.title}</div>
+                            <div className="font-bold text-sm">{t.quests[q.id]}</div>
                             <div className={`text-xs font-semibold mt-0.5 tabular-nums ${mutedCls}`}>
-                              Progres: {progress.toLocaleString('id-ID')} / {q.target.toLocaleString('id-ID')} · Hadiah +
-                              {q.xpReward} XP
+                              {formatText(t.challenges.questProgressText, {
+                                progress: progress.toLocaleString(t.locale),
+                                target: q.target.toLocaleString(t.locale),
+                                xp: q.xpReward,
+                              })}
                             </div>
                           </div>
                           {claimed ? (
                             <span
                               className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${
-                                darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
+                                darkMode
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : 'bg-emerald-100 text-emerald-700'
                               }`}
                             >
-                              Selesai ✓
+                              {t.challenges.questClaimedBadge}
                             </span>
                           ) : ready ? (
                             <button
@@ -589,7 +655,7 @@ export function ChallengesView({
                               disabled={profile.clockTampered}
                               className="tactile-press px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
                             >
-                              Klaim +{q.xpReward} XP
+                              {formatText(t.challenges.questClaimBtn, { xp: q.xpReward })}
                             </button>
                           ) : (
                             <ChevronRight className={`w-4 h-4 shrink-0 ${mutedCls}`} aria-hidden="true" />

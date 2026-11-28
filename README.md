@@ -14,7 +14,7 @@
       <img src="https://img.shields.io/badge/Live_Demo-mathrush.nekos.my.id-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
     </a>
     <a href="https://github.com/ShikoChik0/mathrush/releases/latest">
-      <img src="https://img.shields.io/badge/Download_APK-Android_v2.2-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+      <img src="https://img.shields.io/badge/Download_APK-Android_v2.3-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
     </a>
     <img src="https://img.shields.io/badge/PWA-Offline_Ready-F59E0B?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Ready" />
     <a href="https://github.com/ShikoChik0/mathrush/blob/main/LICENSE">
@@ -54,6 +54,7 @@
 | **⚔️ Adu Link Teman (Live Room Duel 1 vs 1)** | Buat *Live Room Duel 1 vs 1* (**Supabase Realtime**) lewat link (`/?c=...`) dengan soal **100% kembar**, pantau status lawan *live* (**Belum selesai** → skor otomatis muncul), dan bagikan lewat **Native Share Sheet Android**. |
 | **🏆 Top 10 Global & Misi WIB** | Papan peringkat terverifikasi server + Misi Harian (`00:00 WIB`) dan Mingguan (`Malam Minggu 00:00 WIB`) dengan deteksi anti-manipulasi jam perangkat. |
 | **📱 Offline-First (Web PWA & Android APK)** | Tersedia sebagai Web PWA dan aplikasi Android native (`Capacitor`) dengan Google Sign-In native. Progres lokal tersimpan di **IndexedDB (Dexie.js)** dan otomatis tersinkron ke Cloud saat kembali online. |
+| **🌐 Bilingual (ID / EN) & Tema Sistem** | Sistem *i18n zero-dependency* instan (`0 ms`) dengan deteksi bahasa & zona waktu otomatis, tema mengikuti perangkat (*System / Light / Dark*), serta sinkronisasi preferensi *Last Write Wins* lintas Web & Android. |
 | **⚡ Ergonomi Hitung Cepat** | *Auto-submit* instan saat jawaban benar, bebas *Backspace*, *Cooldown Skip 0,8d*, efek suara *Web Audio API* (0 KB aset MP3), animasi 60fps, serta Mode Terang & Gelap. |
 
 ---
@@ -77,15 +78,17 @@ mathrush/
 ├── public/                 # Ikon PWA multi-ukuran, favicon, & banner Open Graph
 ├── scripts/                # Skrip generator aset PNG/OG otomatis
 ├── src/
-│   ├── components/         # UI modular (WelcomeGate, LearnView, ChallengesView, UserAvatar, DownloadApkCard)
+│   ├── components/         # UI modular (WelcomeGate, LearnView, ChallengesView, PreferencesCard, UserAvatar, DownloadApkCard)
 │   │   └── DuelRoomView.tsx    # Lobby Room Duel & Layar Hasil Live (1 vs 1)
-│   ├── data/               # 14+ materi & generator soal Perpustakaan Trik
+│   ├── data/               # 14+ materi dwibahasa (ID/EN) & generator soal Perpustakaan Trik
 │   ├── db/                 # Skema Dexie.js (IndexedDB), Rolling 30 riwayat, & helper WIB
-│   ├── engine/             # Math engine, Seeded RNG, AI Coach, Web Audio SFX, & filter kata
+│   ├── engine/             # Math engine, Seeded RNG, AI Coach (ID/EN), Web Audio SFX, & filter kata
+│   ├── i18n/               # Kamus bahasa type-safe (id.ts, en.ts), errorMapper.ts, & AppPreferencesContext
 │   ├── lib/                # Inisialisasi client Supabase
 │   ├── pages/              # Halaman Kebijakan Privasi (/privacy) & Syarat Ketentuan (/terms)
 │   └── services/           # Sinkronisasi Cloud, Google OAuth & Native Sign-In, Antrean Offline, & RPC
-│       └── duelService.ts      # Manajemen Room Duel 1 vs 1 & langganan Supabase Realtime
+│       ├── duelService.ts      # Manajemen Room Duel 1 vs 1 & langganan Supabase Realtime
+│       └── preferencesService.ts # Auto-detect bahasa/tema, DOM/StatusBar sync, & Cloud sync LWW
 ├── .env.example            # Template variabel environment (Supabase & Google Web Client ID)
 ├── capacitor.config.ts     # Konfigurasi Capacitor Android (App ID, HTTPS scheme, & StatusBar)
 ├── index.html              # Meta SEO, Open Graph, Twitter Card, & viewport-fit safe area
@@ -96,7 +99,7 @@ mathrush/
 
 ## 📱 Instalasi Android (APK)
 
-1. Unduh file `MathRush-v2.1.0-android.apk` dari halaman [**GitHub Releases Terbaru**](https://github.com/ShikoChik0/mathrush/releases/latest).
+1. Unduh file `MathRush-v2.3.0-android.apk` dari halaman [**GitHub Releases Terbaru**](https://github.com/ShikoChik0/mathrush/releases/latest).
 2. Buka file `.apk` di HP Android kamu (izinkan *Install from unknown sources* jika diminta pertama kali).
 3. Aplikasi mendukung **Native Google Sign-In**, penyimpanan **100% offline**, serta update versi menimpa langsung tanpa menghapus data lokal.
 
@@ -149,6 +152,7 @@ npx cap open android
 - [x] Dukungan **Google Sign-In Native** di Android (`release.keystore` & SHA-1)
 - [x] **Android App Links (`assetlinks.json`)** agar link Adu Teman terbuka langsung di APK
 - [x] **Mode Live Duel 1 vs 1 Asinkron** (Supabase Realtime & Native Share)
+- [x] **Bilingual ID / EN (`zero-dependency`), Tema Mengikuti Perangkat (`System / Light / Dark`), & Cloud Preferences Sync**
 
 ---
 
