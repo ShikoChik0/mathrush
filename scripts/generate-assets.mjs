@@ -44,32 +44,29 @@ const ogSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"
   <rect x="84" y="88" width="104" height="104" rx="28" fill="url(#logoGrad)"/>
   <path d="M144 105L112 147h22l-5 30 32-42h-22l5-30z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
 
-  <!-- Brand & Badge -->
-  <text x="212" y="148" font-family="Segoe UI, Arial, sans-serif" font-size="60" font-weight="800" fill="#FFFFFF">MathRush</text>
-  <rect x="524" y="106" width="110" height="40" rx="12" fill="#4F46E5" fill-opacity="0.45" stroke="#818CF8" stroke-width="2"/>
-  <text x="579" y="133" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="800" fill="#E0E7FF">ID v2.1</text>
-
-  <text x="212" y="186" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="600" fill="#A5B4FC">mathrush.nekos.my.id</text>
+  <!-- Brand (version-agnostic, clean global identity) -->
+  <text x="212" y="148" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="60" font-weight="800" fill="#FFFFFF">MathRush</text>
+  <text x="212" y="186" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="24" font-weight="600" fill="#A5B4FC">mathrush.nekos.my.id</text>
 
   <!-- Headline -->
-  <text x="84" y="286" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800" fill="#FFFFFF">Arena Hitung Cepat</text>
-  <text x="84" y="348" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800" fill="#818CF8">untuk Semua Kalangan</text>
+  <text x="84" y="286" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="56" font-weight="800" fill="#FFFFFF">Mental Math Arena</text>
+  <text x="84" y="350" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="56" font-weight="800" fill="#818CF8">for Everyone</text>
 
-  <!-- Sub-deskripsi -->
-  <text x="84" y="408" font-family="Segoe UI, Arial, sans-serif" font-size="25" font-weight="500" fill="#CBD5E1">Latih refleks otak dari level Dasar hingga Insane. Gratis &amp; 100% bisa Offline.</text>
+  <!-- Subheadline -->
+  <text x="84" y="408" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="23.5" font-weight="500" fill="#CBD5E1">Train your brain reflexes from Basic to Insane. Free, Bilingual &amp; 100% Offline-Ready.</text>
 
-  <!-- 4 Pill Fitur -->
-  <rect x="84" y="468" width="195" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
-  <text x="181" y="502" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#F8FAFC">AI Coach</text>
+  <!-- 4 Feature Pills -->
+  <rect x="84" y="468" width="172" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  <text x="170" y="502" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#F8FAFC">AI Coach</text>
 
-  <rect x="296" y="468" width="230" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
-  <text x="411" y="502" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#34D399">14+ Trik Cepat</text>
+  <rect x="276" y="468" width="244" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  <text x="398" y="502" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#34D399">14+ Quick Tricks</text>
 
-  <rect x="543" y="468" width="245" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
-  <text x="665" y="502" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#FBBF24">Adu Link Teman</text>
+  <rect x="540" y="468" width="222" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  <text x="651" y="502" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#FBBF24">Live 1v1 Duel</text>
 
-  <rect x="805" y="468" width="230" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
-  <text x="920" y="502" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#A5B4FC">Top 10 Global</text>
+  <rect x="782" y="468" width="224" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  <text x="894" y="502" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#A5B4FC">Global Top 10</text>
 </svg>`;
 
 async function run() {
