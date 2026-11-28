@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => {
               },
               workbox: {
                 globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+                importScripts: ['/push-sw.js'],
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: [/^\/\.well-known\//],
               },

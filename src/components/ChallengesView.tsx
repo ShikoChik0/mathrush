@@ -24,6 +24,7 @@ import type { DuelRoom, DuelRoomMode } from '../services/duelService';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { DuelRoomView } from './DuelRoomView';
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
+import { hapticNav } from '../services/hapticService';
 
 interface ChallengesViewProps {
   darkMode: boolean;
@@ -159,19 +160,23 @@ export function ChallengesView({
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => setSubTab('duel')}
-          className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${
-            subTab === 'duel' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
-          }`}
+          onClick={() => {
+            hapticNav();
+            setSubTab('duel');
+          }}
+          className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${subTab === 'duel' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+            }`}
         >
           <Swords className="w-4 h-4" aria-hidden="true" /> {t.challenges.tabDuel}
         </button>
         <button
           type="button"
-          onClick={() => setSubTab('quests')}
-          className={`relative tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${
-            subTab === 'quests' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
-          }`}
+          onClick={() => {
+            hapticNav();
+            setSubTab('quests');
+          }}
+          className={`relative tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${subTab === 'quests' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+            }`}
         >
           <Award className="w-4 h-4" aria-hidden="true" /> {t.challenges.tabQuests}
           {claimableCount > 0 && (
@@ -202,11 +207,10 @@ export function ChallengesView({
               {/* Fallback: Kartu Tantangan Lama (Format Base64 Ghost Challenge) */}
               {pendingChallenge && (
                 <div
-                  className={`rounded-3xl border-2 p-5 sm:p-6 space-y-4 ${
-                    darkMode
+                  className={`rounded-3xl border-2 p-5 sm:p-6 space-y-4 ${darkMode
                       ? 'bg-amber-500/10 border-amber-500/50'
                       : 'bg-amber-50/90 border-amber-300 shadow-sm'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -227,7 +231,10 @@ export function ChallengesView({
                     </div>
                     <button
                       type="button"
-                      onClick={onDismissPending}
+                      onClick={() => {
+                        hapticNav();
+                        onDismissPending();
+                      }}
                       aria-label={t.challenges.closeIncomingAria}
                       className={`p-2 rounded-xl border cursor-pointer ${pillInactive}`}
                     >
@@ -259,7 +266,10 @@ export function ChallengesView({
 
                   <button
                     type="button"
-                    onClick={() => onAcceptFriendDuel(pendingChallenge)}
+                    onClick={() => {
+                      hapticNav();
+                      onAcceptFriendDuel(pendingChallenge);
+                    }}
                     className="tactile-press w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-amber-700"
                   >
                     <Play className="w-4 h-4 fill-slate-950" aria-hidden="true" />{' '}
@@ -286,24 +296,28 @@ export function ChallengesView({
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => setDuelMode('sprint')}
-                        className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${
-                          duelMode === 'sprint'
+                        onClick={() => {
+                          hapticNav();
+                          setDuelMode('sprint');
+                        }}
+                        className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${duelMode === 'sprint'
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                             : pillInactive
-                        }`}
+                          }`}
                       >
                         <Flame className="w-3.5 h-3.5" aria-hidden="true" />{' '}
                         {t.challenges.duelModeSprint}
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDuelMode('time')}
-                        className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${
-                          duelMode === 'time'
+                        onClick={() => {
+                          hapticNav();
+                          setDuelMode('time');
+                        }}
+                        className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${duelMode === 'time'
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                             : pillInactive
-                        }`}
+                          }`}
                       >
                         <Clock className="w-3.5 h-3.5" aria-hidden="true" />{' '}
                         {t.challenges.duelModeTime}
@@ -321,12 +335,14 @@ export function ChallengesView({
                           <button
                             type="button"
                             key={cnt}
-                            onClick={() => setDuelSprintCount(cnt)}
-                            className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
-                              duelSprintCount === cnt
+                            onClick={() => {
+                              hapticNav();
+                              setDuelSprintCount(cnt);
+                            }}
+                            className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${duelSprintCount === cnt
                                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                                 : pillInactive
-                            }`}
+                              }`}
                           >
                             {cnt} {t.common.questionsWord}
                           </button>
@@ -338,12 +354,14 @@ export function ChallengesView({
                           <button
                             type="button"
                             key={sec}
-                            onClick={() => setDuelTimeSec(sec)}
-                            className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
-                              duelTimeSec === sec
+                            onClick={() => {
+                              hapticNav();
+                              setDuelTimeSec(sec);
+                            }}
+                            className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${duelTimeSec === sec
                                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                                 : pillInactive
-                            }`}
+                              }`}
                           >
                             {sec} {t.common.secWord}
                           </button>
@@ -359,12 +377,14 @@ export function ChallengesView({
                         <button
                           type="button"
                           key={d}
-                          onClick={() => setDuelDiff(d)}
-                          className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                            duelDiff === d
+                          onClick={() => {
+                            hapticNav();
+                            setDuelDiff(d);
+                          }}
+                          className={`tactile-press py-2.5 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${duelDiff === d
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                               : pillInactive
-                          }`}
+                            }`}
                         >
                           {getDiffLabel(d)}
                         </button>
@@ -375,9 +395,8 @@ export function ChallengesView({
 
                 {!canUseLiveDuel && (
                   <div
-                    className={`p-3 rounded-2xl text-xs font-semibold ${
-                      darkMode ? 'bg-amber-500/10 text-amber-300' : 'bg-amber-50 text-amber-800'
-                    }`}
+                    className={`p-3 rounded-2xl text-xs font-semibold ${darkMode ? 'bg-amber-500/10 text-amber-300' : 'bg-amber-50 text-amber-800'
+                      }`}
                   >
                     {!isSupabaseConfigured
                       ? t.challenges.supabaseMissing
@@ -388,24 +407,25 @@ export function ChallengesView({
                 <button
                   type="button"
                   disabled={!canUseLiveDuel || isCreatingRoom}
-                  onClick={() =>
+                  onClick={() => {
+                    hapticNav();
                     void onCreateLiveRoom(
                       duelMode,
                       duelDiff,
                       duelMode === 'sprint' ? duelSprintCount : duelTimeSec
-                    )
-                  }
+                    );
+                  }}
                   className="tactile-press w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800 shadow-md shadow-indigo-600/20"
                 >
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                   {isCreatingRoom
                     ? t.challenges.creatingRoomBtn
                     : formatText(t.challenges.createRoomBtn, {
-                        spec:
-                          duelMode === 'sprint'
-                            ? `${duelSprintCount} ${t.common.questionsWord}`
-                            : `${duelTimeSec} ${t.common.secWord}`,
-                      })}
+                      spec:
+                        duelMode === 'sprint'
+                          ? `${duelSprintCount} ${t.common.questionsWord}`
+                          : `${duelTimeSec} ${t.common.secWord}`,
+                    })}
                 </button>
 
                 <div className={`text-[11px] text-center ${mutedCls}`}>
@@ -434,7 +454,10 @@ export function ChallengesView({
                   <button
                     type="button"
                     disabled={isOpeningPaste}
-                    onClick={() => void handleJoinFromPaste()}
+                    onClick={() => {
+                      hapticNav();
+                      void handleJoinFromPaste();
+                    }}
                     className="tactile-press px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-extrabold shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     {isOpeningPaste ? t.common.loading : t.challenges.openDuelBtn}
@@ -453,7 +476,10 @@ export function ChallengesView({
                     </div>
                     <button
                       type="button"
-                      onClick={onRefreshDuelHistory}
+                      onClick={() => {
+                        hapticNav();
+                        onRefreshDuelHistory();
+                      }}
                       disabled={duelHistoryLoading}
                       className={`tactile-press px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${pillInactive}`}
                     >
@@ -527,18 +553,21 @@ export function ChallengesView({
                           badgeText =
                             oppStatus === 'playing'
                               ? formatText(t.challenges.badgeOppPlaying, {
-                                  my: (myScore ?? 0).toLocaleString(t.locale),
-                                })
+                                my: (myScore ?? 0).toLocaleString(t.locale),
+                              })
                               : formatText(t.challenges.badgeOppPending, {
-                                  my: (myScore ?? 0).toLocaleString(t.locale),
-                                });
+                                my: (myScore ?? 0).toLocaleString(t.locale),
+                              });
                         }
 
                         return (
                           <button
                             type="button"
                             key={room.id}
-                            onClick={() => onSelectDuelRoom(room)}
+                            onClick={() => {
+                              hapticNav();
+                              onSelectDuelRoom(room);
+                            }}
                             className={`tactile-press w-full p-3.5 rounded-2xl border text-left flex flex-wrap items-center justify-between gap-2 cursor-pointer ${subCardCls}`}
                           >
                             <div className="min-w-0">
@@ -581,11 +610,10 @@ export function ChallengesView({
               <p className={`text-xs mt-0.5 ${mutedCls}`}>{t.challenges.questsSub}</p>
             </div>
             <div
-              className={`px-3.5 py-2 rounded-2xl border text-xs font-extrabold tabular-nums ${
-                darkMode
+              className={`px-3.5 py-2 rounded-2xl border text-xs font-extrabold tabular-nums ${darkMode
                   ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
                   : 'bg-amber-50 border-amber-200 text-amber-700'
-              }`}
+                }`}
             >
               Lv.{levelInfo.level} · {profile.questXp.toLocaleString(t.locale)} XP
             </div>
@@ -593,9 +621,8 @@ export function ChallengesView({
 
           {profile.clockTampered && (
             <div
-              className={`p-3.5 rounded-2xl mb-5 text-xs font-bold flex items-center gap-2 ${
-                darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
-              }`}
+              className={`p-3.5 rounded-2xl mb-5 text-xs font-bold flex items-center gap-2 ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
+                }`}
             >
               <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
               {t.challenges.clockTamperedWarning}
@@ -610,9 +637,8 @@ export function ChallengesView({
                     {qType === 'daily' ? t.challenges.dailyHeader : t.challenges.weeklyHeader}
                   </h3>
                   <span
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums shrink-0 ${
-                      darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
-                    }`}
+                    className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums shrink-0 ${darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
+                      }`}
                   >
                     {formatText(t.challenges.resetCountdownPill, {
                       time: qType === 'daily' ? dailyCountdownText : weeklyCountdownText,
@@ -640,11 +666,10 @@ export function ChallengesView({
                           </div>
                           {claimed ? (
                             <span
-                              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${
-                                darkMode
+                              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${darkMode
                                   ? 'bg-emerald-500/20 text-emerald-300'
                                   : 'bg-emerald-100 text-emerald-700'
-                              }`}
+                                }`}
                             >
                               {t.challenges.questClaimedBadge}
                             </span>
@@ -662,14 +687,12 @@ export function ChallengesView({
                           )}
                         </div>
                         <div
-                          className={`h-2 w-full rounded-full mt-3 overflow-hidden ${
-                            darkMode ? 'bg-slate-800' : 'bg-slate-200'
-                          }`}
+                          className={`h-2 w-full rounded-full mt-3 overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'
+                            }`}
                         >
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ease-out ${
-                              claimed ? 'bg-emerald-500' : 'bg-indigo-600'
-                            }`}
+                            className={`h-full rounded-full transition-all duration-500 ease-out ${claimed ? 'bg-emerald-500' : 'bg-indigo-600'
+                              }`}
                             style={{ width: `${Math.min(100, (progress / q.target) * 100)}%` }}
                           />
                         </div>

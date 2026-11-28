@@ -1,4 +1,5 @@
 import { createSeededRng } from './seededRng';
+import { hapticCorrect, hapticWrong } from '../services/hapticService';
 
 export type Difficulty = 'easy' | 'medium' | 'hard' | 'insane';
 
@@ -77,12 +78,10 @@ export const OPERATION_LABELS: Record<ConcreteOperation, string> = {
 export const SKIP_COOLDOWN_MS = 800;
 
 export const triggerHaptic = (type: 'correct' | 'wrong_skip') => {
-  if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-    try {
-      navigator.vibrate(type === 'correct' ? 15 : [40, 50, 70]);
-    } catch {
-      // Abaikan pada perangkat tanpa motor vibrasi
-    }
+  if (type === 'correct') {
+    hapticCorrect();
+  } else {
+    hapticWrong();
   }
 };
 

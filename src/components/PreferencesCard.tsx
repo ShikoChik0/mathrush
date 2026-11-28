@@ -1,6 +1,7 @@
 import { Monitor, Moon, Sun, Languages } from 'lucide-react';
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
 import type { AppLanguage, AppTheme } from '../services/preferencesService';
+import { hapticNav } from '../services/hapticService';
 
 export function PreferencesCard() {
   const { language, theme, darkMode, t, setLanguage, setTheme } = useAppPreferences();
@@ -44,7 +45,10 @@ export function PreferencesCard() {
                 type="button"
                 aria-pressed={active}
                 data-testid={`theme-option-${opt.value}`}
-                onClick={() => setTheme(opt.value)}
+                onClick={() => {
+                  hapticNav();
+                  setTheme(opt.value);
+                }}
                 className={`tactile-press py-2.5 px-2.5 rounded-xl border text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer transition ${
                   active
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -74,7 +78,10 @@ export function PreferencesCard() {
                 type="button"
                 aria-pressed={active}
                 data-testid={`lang-option-${opt.value}`}
-                onClick={() => setLanguage(opt.value)}
+                onClick={() => {
+                  hapticNav();
+                  setLanguage(opt.value);
+                }}
                 className={`tactile-press py-2.5 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition ${
                   active
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'

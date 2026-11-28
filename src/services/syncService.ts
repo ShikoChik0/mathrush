@@ -19,6 +19,13 @@ import {
   resolveEffectiveLanguage,
   type CloudPreferencesRecord,
 } from './preferencesService';
+import {
+  clearNotificationStateOnLogout,
+  ensureWebPushSyncedIfEnabled,
+  reconcileNotificationPrefsFromCloud,
+  unsubscribeWebPush,
+  type CloudNotificationRecord,
+} from './notificationService';
 
 export interface LeaderboardEntry {
   mode_key: string;
@@ -84,6 +91,7 @@ export async function loginWithGoogle(): Promise<void> {
 }
 
 export async function logoutAndClearLocal(): Promise<LocalProfile> {
+  await unsubscribeWebPush();
   if (Capacitor.isNativePlatform()) {
     await SocialLogin.logout({ provider: 'google' }).catch(() => {});
   }
@@ -91,6 +99,7 @@ export async function logoutAndClearLocal(): Promise<LocalProfile> {
     await supabase.auth.signOut();
   }
   clearPreferencesDirtyOnLogout();
+  clearNotificationStateOnLogout();
   return clearAllLocalData();
 }
 
@@ -98,6 +107,14 @@ export async function deleteCloudAccountAndLocal(): Promise<LocalProfile> {
   const lang = resolveEffectiveLanguage();
   if (!supabase) {
     throw new Error(translateErrorMessage('Supabase tidak aktif.', lang));
+  }
+  await unsubscribeWebPush();
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData?.session?.user) {
+    await supabase
+      .from('push_subscriptions')
+      .delete()
+      .eq('user_id', sessionData.session.user.id);
   }
   const { error } = await supabase.rpc('delete_my_account');
   if (error) {
@@ -108,6 +125,7 @@ export async function deleteCloudAccountAndLocal(): Promise<LocalProfile> {
   }
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
   clearPreferencesDirtyOnLogout();
+  clearNotificationStateOnLogout();
   return clearAllLocalData();
 }
 
@@ -305,6 +323,8 @@ export async function syncWithSupabase(): Promise<LocalProfile> {
       await localDb.profiles.put(merged);
 
       await reconcilePreferencesWithCloud(cloudProfile as CloudPreferencesRecord);
+      reconcileNotificationPrefsFromCloud(cloudProfile as CloudNotificationRecord);
+      void ensureWebPushSyncedIfEnabled(uid);
 
       for (const c of claims) {
         const key = `${c.quest_id}_${c.period_key}`;

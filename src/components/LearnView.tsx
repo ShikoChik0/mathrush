@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import {
   Brain,
   BookOpen,
@@ -24,10 +24,13 @@ import {
   type TrickCategory,
 } from '../data/trickLibrary';
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
+import { hapticNav } from '../services/hapticService';
 
 interface LearnViewProps {
   darkMode: boolean;
   sessions: LocalSessionRecord[];
+  initialTrickId?: string | null;
+  onConsumeInitialTrick?: () => void;
   onStartTrickDrill: (trick: MathTrick) => void;
   onPracticeWeakOp: (op: ConcreteOperation) => void;
   onGoToArena: () => void;
@@ -36,6 +39,8 @@ interface LearnViewProps {
 export function LearnView({
   darkMode: darkModeProp,
   sessions,
+  initialTrickId,
+  onConsumeInitialTrick,
   onStartTrickDrill,
   onPracticeWeakOp,
   onGoToArena,
@@ -43,9 +48,33 @@ export function LearnView({
   const { language, darkMode: ctxDark, t, formatText } = useAppPreferences();
   const darkMode = darkModeProp ?? ctxDark;
 
-  const [subTab, setSubTab] = useState<'coach' | 'tricks'>('coach');
+  const [subTab, setSubTab] = useState<'coach' | 'tricks'>(() =>
+    initialTrickId ? 'tricks' : 'coach'
+  );
   const [selectedCat, setSelectedCat] = useState<'all' | TrickCategory>('all');
-  const [expandedTrickId, setExpandedTrickId] = useState<string | null>(MATH_TRICKS[0]?.id ?? null);
+  const [expandedTrickId, setExpandedTrickId] = useState<string | null>(() =>
+    initialTrickId && MATH_TRICKS.some((item) => item.id === initialTrickId)
+      ? initialTrickId
+      : MATH_TRICKS[0]?.id ?? null
+  );
+
+  useEffect(() => {
+    if (!initialTrickId) return;
+    if (!MATH_TRICKS.some((item) => item.id === initialTrickId)) {
+      onConsumeInitialTrick?.();
+      return;
+    }
+    setSubTab('tricks');
+    setSelectedCat('all');
+    setExpandedTrickId(initialTrickId);
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(`trick-card-${initialTrickId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      onConsumeInitialTrick?.();
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [initialTrickId, onConsumeInitialTrick]);
 
   const report = useMemo(() => generateCoachReport(sessions, language), [sessions, language]);
 
@@ -79,7 +108,10 @@ export function LearnView({
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => setSubTab('coach')}
+          onClick={() => {
+            hapticNav();
+            setSubTab('coach');
+          }}
           className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${
             subTab === 'coach' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
           }`}
@@ -88,7 +120,10 @@ export function LearnView({
         </button>
         <button
           type="button"
-          onClick={() => setSubTab('tricks')}
+          onClick={() => {
+            hapticNav();
+            setSubTab('tricks');
+          }}
           className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${
             subTab === 'tricks' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
           }`}
@@ -148,14 +183,20 @@ export function LearnView({
               <div className="mt-5 flex flex-wrap gap-2.5">
                 <button
                   type="button"
-                  onClick={onGoToArena}
+                  onClick={() => {
+                    hapticNav();
+                    onGoToArena();
+                  }}
                   className="tactile-press px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-white" /> {t.learn.playOneGame}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSubTab('tricks')}
+                  onClick={() => {
+                    hapticNav();
+                    setSubTab('tricks');
+                  }}
                   className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${pillInactive}`}
                 >
                   {t.learn.learnBasicTricks}
@@ -214,7 +255,10 @@ export function LearnView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onPracticeWeakOp(report.weakestOp!.op)}
+                      onClick={() => {
+                        hapticNav();
+                        onPracticeWeakOp(report.weakestOp!.op);
+                      }}
                       className="tactile-press px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                     >
                       <Target className="w-3.5 h-3.5" /> {t.learn.practiceInZen}
@@ -295,7 +339,10 @@ export function LearnView({
               </h3>
               <button
                 type="button"
-                onClick={() => setSubTab('tricks')}
+                onClick={() => {
+                  hapticNav();
+                  setSubTab('tricks');
+                }}
                 className="text-xs font-bold text-indigo-500 hover:underline cursor-pointer"
               >
                 {t.common.viewAll}
@@ -326,7 +373,10 @@ export function LearnView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onStartTrickDrill(trick)}
+                      onClick={() => {
+                        hapticNav();
+                        onStartTrickDrill(trick);
+                      }}
                       className="tactile-press w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Zap className="w-3.5 h-3.5 fill-white" /> {t.learn.practice5Q}
@@ -368,7 +418,10 @@ export function LearnView({
             <div className="flex flex-wrap gap-2 mb-5">
               <button
                 type="button"
-                onClick={() => setSelectedCat('all')}
+                onClick={() => {
+                  hapticNav();
+                  setSelectedCat('all');
+                }}
                 className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
                   selectedCat === 'all' ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
                 }`}
@@ -382,7 +435,10 @@ export function LearnView({
                   <button
                     type="button"
                     key={catKey}
-                    onClick={() => setSelectedCat(catKey)}
+                    onClick={() => {
+                      hapticNav();
+                      setSelectedCat(catKey);
+                    }}
                     className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
                       selectedCat === catKey
                         ? 'bg-indigo-600 text-white border-indigo-600'
@@ -407,13 +463,17 @@ export function LearnView({
                 return (
                   <div
                     key={trick.id}
+                    id={`trick-card-${trick.id}`}
                     className={`rounded-2xl border transition-all overflow-hidden ${subCardCls} ${
                       isOpen ? (darkMode ? 'border-indigo-500/50' : 'border-indigo-300') : ''
                     }`}
                   >
                     <button
                       type="button"
-                      onClick={() => setExpandedTrickId(isOpen ? null : trick.id)}
+                      onClick={() => {
+                        hapticNav();
+                        setExpandedTrickId(isOpen ? null : trick.id);
+                      }}
                       className="w-full p-4 text-left flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div className="min-w-0">
@@ -489,7 +549,10 @@ export function LearnView({
                         {/* CTA Praktik 5 Soal */}
                         <button
                           type="button"
-                          onClick={() => onStartTrickDrill(trick)}
+                          onClick={() => {
+                            hapticNav();
+                            onStartTrickDrill(trick);
+                          }}
                           className="tactile-press w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800"
                         >
                           <Play className="w-4 h-4 fill-white" /> {t.learn.practiceThisTrick}

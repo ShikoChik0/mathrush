@@ -4,6 +4,7 @@ import type { FriendChallengePayload } from '../engine/seededRng';
 import type { DuelRoom } from '../services/duelService';
 import { DownloadApkCard } from './DownloadApkCard';
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
+import { hapticNav } from '../services/hapticService';
 
 interface WelcomeGateProps {
   darkMode: boolean;
@@ -53,7 +54,10 @@ export function WelcomeGate({
               type="button"
               data-testid="welcome-lang-id"
               aria-pressed={language === 'id'}
-              onClick={() => setLanguage('id')}
+              onClick={() => {
+                hapticNav();
+                setLanguage('id');
+              }}
               className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
                 language === 'id'
                   ? 'bg-indigo-600 text-white'
@@ -68,7 +72,10 @@ export function WelcomeGate({
               type="button"
               data-testid="welcome-lang-en"
               aria-pressed={language === 'en'}
-              onClick={() => setLanguage('en')}
+              onClick={() => {
+                hapticNav();
+                setLanguage('en');
+              }}
               className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
                 language === 'en'
                   ? 'bg-indigo-600 text-white'
@@ -160,7 +167,10 @@ export function WelcomeGate({
           {/* Primary: Login Google */}
           <button
             type="button"
-            onClick={onLoginGoogle}
+            onClick={() => {
+              hapticNav();
+              onLoginGoogle();
+            }}
             disabled={!isOnline}
             className="tactile-press w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md shadow-indigo-600/25 border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 cursor-pointer"
           >
@@ -187,7 +197,10 @@ export function WelcomeGate({
           <button
             type="button"
             data-testid="welcome-guest-btn"
-            onClick={onContinueGuest}
+            onClick={() => {
+              hapticNav();
+              onContinueGuest();
+            }}
             className={`tactile-press w-full py-3.5 px-4 rounded-2xl border-2 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer ${
               darkMode
                 ? 'bg-slate-950/50 border-slate-700 text-slate-200 hover:border-indigo-500'

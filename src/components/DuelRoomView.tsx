@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../services/duelService';
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
 import type { TranslationDictionary } from '../i18n/id';
+import { hapticNav, hapticSuccess } from '../services/hapticService';
 
 interface DuelRoomViewProps {
   initialRoom: DuelRoom;
@@ -205,6 +206,8 @@ export function DuelRoomView({
   const leftTime = leftPlayer.timeMs ?? Number.MAX_SAFE_INTEGER;
   const rightTime = rightPlayer.timeMs ?? Number.MAX_SAFE_INTEGER;
 
+  const winHapticRoomRef = useRef<string | null>(null);
+
   // Penentuan pemenang (Skor > Benar > Waktu tercepat)
   const outcome = useMemo<'win' | 'lose' | 'draw' | null>(() => {
     if (!bothFinished) return null;
@@ -213,6 +216,13 @@ export function DuelRoomView({
     if (leftTime !== rightTime) return leftTime < rightTime ? 'win' : 'lose';
     return 'draw';
   }, [bothFinished, leftScore, rightScore, leftCorrect, rightCorrect, leftTime, rightTime]);
+
+  useEffect(() => {
+    if (bothFinished && !isSpectator && outcome === 'win' && winHapticRoomRef.current !== room.code) {
+      winHapticRoomRef.current = room.code;
+      hapticSuccess();
+    }
+  }, [bothFinished, isSpectator, outcome, room.code]);
 
   const handleCopyLink = async () => {
     try {
@@ -337,7 +347,10 @@ export function DuelRoomView({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => void handleManualRefresh()}
+            onClick={() => {
+              hapticNav();
+              void handleManualRefresh();
+            }}
             disabled={refreshing}
             className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               darkMode
@@ -349,7 +362,10 @@ export function DuelRoomView({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              hapticNav();
+              onClose();
+            }}
             className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               darkMode
                 ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -436,14 +452,20 @@ export function DuelRoomView({
             <div className="flex shrink-0 gap-2">
               <button
                 type="button"
-                onClick={() => void handleCopyLink()}
+                onClick={() => {
+                  hapticNav();
+                  void handleCopyLink();
+                }}
                 className="flex-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-500 active:scale-[0.98] sm:flex-none cursor-pointer"
               >
                 {copied ? t.common.copied : t.common.copyLink}
               </button>
               <button
                 type="button"
-                onClick={() => void handleShareNative()}
+                onClick={() => {
+                  hapticNav();
+                  void handleShareNative();
+                }}
                 className={`flex-1 rounded-xl border px-3.5 py-2 text-xs font-bold transition sm:flex-none cursor-pointer ${
                   darkMode
                     ? 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700'
@@ -580,7 +602,10 @@ export function DuelRoomView({
         <div className="mt-5">
           <button
             type="button"
-            onClick={() => void handleStartDuel()}
+            onClick={() => {
+              hapticNav();
+              void handleStartDuel();
+            }}
             disabled={joining}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
           >

@@ -14,7 +14,7 @@
       <img src="https://img.shields.io/badge/Live_Demo-mathrush.nekos.my.id-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
     </a>
     <a href="https://github.com/ShikoChik0/mathrush/releases/latest">
-      <img src="https://img.shields.io/badge/Download_APK-Android_v2.3-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+      <img src="https://img.shields.io/badge/Download_APK-Android_v2.4-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
     </a>
     <img src="https://img.shields.io/badge/PWA-Offline_Ready-F59E0B?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Ready" />
     <a href="https://github.com/ShikoChik0/mathrush/blob/main/LICENSE">
@@ -55,6 +55,8 @@
 | **🏆 Top 10 Global & Misi WIB** | Papan peringkat terverifikasi server + Misi Harian (`00:00 WIB`) dan Mingguan (`Malam Minggu 00:00 WIB`) dengan deteksi anti-manipulasi jam perangkat. |
 | **📱 Offline-First (Web PWA & Android APK)** | Tersedia sebagai Web PWA dan aplikasi Android native (`Capacitor`) dengan Google Sign-In native. Progres lokal tersimpan di **IndexedDB (Dexie.js)** dan otomatis tersinkron ke Cloud saat kembali online. |
 | **🌐 Bilingual (ID / EN) & Tema Sistem** | Sistem *i18n zero-dependency* instan (`0 ms`) dengan deteksi bahasa & zona waktu otomatis, tema mengikuti perangkat (*System / Light / Dark*), serta sinkronisasi preferensi *Last Write Wins* lintas Web & Android. |
+| **📳 Haptic Feedback 3 Level** | Umpan balik getaran taktil (*Penuh / Ringkas Arena / Mati*) via `@capacitor/haptics` & Web Vibration fallback untuk navigasi, jawaban benar/salah, hitungan mundur, kombo (`5/10/20`), klaim misi, & kemenangan duel. |
+| **🔔 Notifikasi Hybrid Anti-Ganggu** | Pengingat lokal Android (`@capacitor/local-notifications` *inexact* agar hemat baterai) & Web Push VAPID (*Service Worker* + *Supabase Edge Functions*) dengan jam tenang (`21:30–07:30`), *auto-skip* jika sudah main hari ini, *auto-taper* bila diabaikan, tips trik AI Coach, & notif Live Duel. |
 | **⚡ Ergonomi Hitung Cepat** | *Auto-submit* instan saat jawaban benar, bebas *Backspace*, *Cooldown Skip 0,8d*, efek suara *Web Audio API* (0 KB aset MP3), animasi 60fps, serta Mode Terang & Gelap. |
 
 ---
@@ -75,10 +77,11 @@ MathRush dirancang agar aman digunakan publik tanpa mengorbankan kenyamanan berm
 ```text
 mathrush/
 ├── android/                # Proyek native Android hasil Capacitor (nekos.dev.mathrush)
-├── public/                 # Ikon PWA multi-ukuran, favicon, & banner Open Graph
+├── public/                 # Ikon PWA, favicon, banner Open Graph, & handler push-sw.js
+├── supabase/               # Migrasi SQL, jadwal pg_cron, & Edge Functions Web Push VAPID
 ├── scripts/                # Skrip generator aset PNG/OG otomatis
 ├── src/
-│   ├── components/         # UI modular (WelcomeGate, LearnView, ChallengesView, PreferencesCard, UserAvatar, DownloadApkCard)
+│   ├── components/         # UI modular (WelcomeGate, LearnView, ChallengesView, PreferencesCard, AudioHapticCard, NotificationsCard, UserAvatar, DownloadApkCard)
 │   │   └── DuelRoomView.tsx    # Lobby Room Duel & Layar Hasil Live (1 vs 1)
 │   ├── data/               # 14+ materi dwibahasa (ID/EN) & generator soal Perpustakaan Trik
 │   ├── db/                 # Skema Dexie.js (IndexedDB), Rolling 30 riwayat, & helper WIB
@@ -87,9 +90,11 @@ mathrush/
 │   ├── lib/                # Inisialisasi client Supabase
 │   ├── pages/              # Halaman Kebijakan Privasi (/privacy) & Syarat Ketentuan (/terms)
 │   └── services/           # Sinkronisasi Cloud, Google OAuth & Native Sign-In, Antrean Offline, & RPC
-│       ├── duelService.ts      # Manajemen Room Duel 1 vs 1 & langganan Supabase Realtime
-│       └── preferencesService.ts # Auto-detect bahasa/tema, DOM/StatusBar sync, & Cloud sync LWW
-├── .env.example            # Template variabel environment (Supabase & Google Web Client ID)
+│       ├── duelService.ts         # Manajemen Room Duel 1 vs 1 & langganan Supabase Realtime
+│       ├── hapticService.ts       # Engine Haptic 3 level (@capacitor/haptics + Web Vibration fallback)
+│       ├── notificationService.ts # Notifikasi lokal Android, Web Push VAPID, anti-spam & deep-link
+│       └── preferencesService.ts  # Auto-detect bahasa/tema, DOM/StatusBar sync, & Cloud sync LWW
+├── .env.example            # Template variabel environment (Supabase, Google Client ID, & VAPID Public Key)
 ├── capacitor.config.ts     # Konfigurasi Capacitor Android (App ID, HTTPS scheme, & StatusBar)
 ├── index.html              # Meta SEO, Open Graph, Twitter Card, & viewport-fit safe area
 └── vite.config.ts          # Konfigurasi dual-build: Web (Tailwind v4 + Workbox PWA) & mode APK
@@ -99,7 +104,7 @@ mathrush/
 
 ## 📱 Instalasi Android (APK)
 
-1. Unduh file `MathRush-v2.3.0-android.apk` dari halaman [**GitHub Releases Terbaru**](https://github.com/ShikoChik0/mathrush/releases/latest).
+1. Unduh file `MathRush-v2.4.0-android.apk` dari halaman [**GitHub Releases Terbaru**](https://github.com/ShikoChik0/mathrush/releases/latest).
 2. Buka file `.apk` di HP Android kamu (izinkan *Install from unknown sources* jika diminta pertama kali).
 3. Aplikasi mendukung **Native Google Sign-In**, penyimpanan **100% offline**, serta update versi menimpa langsung tanpa menghapus data lokal.
 
@@ -153,6 +158,7 @@ npx cap open android
 - [x] **Android App Links (`assetlinks.json`)** agar link Adu Teman terbuka langsung di APK
 - [x] **Mode Live Duel 1 vs 1 Asinkron** (Supabase Realtime & Native Share)
 - [x] **Bilingual ID / EN (`zero-dependency`), Tema Mengikuti Perangkat (`System / Light / Dark`), & Cloud Preferences Sync**
+- [x] **Haptic Feedback 3 Level & Notifikasi Hybrid Anti-Ganggu** (Android Local Notifications + Web Push VAPID Supabase)
 
 ---
 

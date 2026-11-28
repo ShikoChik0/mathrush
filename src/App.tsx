@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type PointerEvent, type KeyboardEvent } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, type PointerEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -28,6 +28,8 @@ import {
   Swords,
   Copy,
   Share2,
+  Bell,
+  X,
 } from 'lucide-react';
 import {
   createMathQuestion,
@@ -91,14 +93,33 @@ import {
   type DuelRoomMode,
 } from './services/duelService';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
-import type { MathTrick } from './data/trickLibrary';
+import { MATH_TRICKS, type MathTrick } from './data/trickLibrary';
+import { generateCoachReport } from './engine/aiCoach';
 import { UserAvatar } from './components/UserAvatar';
 import { WelcomeGate } from './components/WelcomeGate';
 import { LearnView } from './components/LearnView';
 import { ChallengesView } from './components/ChallengesView';
 import { DownloadApkCard } from './components/DownloadApkCard';
 import { PreferencesCard } from './components/PreferencesCard';
+import { AudioHapticCard } from './components/AudioHapticCard';
+import { NotificationsCard } from './components/NotificationsCard';
 import { useAppPreferences } from './i18n/AppPreferencesContext';
+import { hapticNav, hapticCountdown, hapticSuccess } from './services/hapticService';
+import {
+  dismissInAppReminderToday,
+  dismissSoftAskPermanently,
+  enableNotificationsWithPermission,
+  loadNotificationSettings,
+  recordUserActivity,
+  registerAndroidNotificationActionListener,
+  rescheduleAndroidNotifications,
+  shouldShowInAppReminderBanner,
+  shouldShowNotifSoftAsk,
+  showAndroidDuelNotification,
+  triggerLiveDuelPushNotification,
+  type NotificationDeepLinkTarget,
+  type NotificationSettings,
+} from './services/notificationService';
 
 type ScreenView =
   | 'home'
@@ -192,6 +213,22 @@ const PENDING_LIVE_ROOM_KEY = 'mr_pending_live_room';
 const HANDLED_LAUNCH_URL_KEY = 'mr_handled_launch_url';
 const TRICK_DRILL_COUNT = 5;
 
+function parseDeepLinkSearchParams(params: URLSearchParams): NotificationDeepLinkTarget | null {
+  const c = params.get('c');
+  if (c) {
+    return { tab: 'challenges', duelCode: c };
+  }
+  const rawTab = params.get('tab');
+  if (!rawTab) return null;
+  const trick = params.get('trick') || undefined;
+  if (rawTab === 'learn') return { tab: 'learn', trickId: trick };
+  if (rawTab === 'duel' || rawTab === 'challenges') return { tab: 'challenges' };
+  if (rawTab === 'profile') return { tab: 'profile' };
+  if (rawTab === 'top10' || rawTab === 'leaderboard') return { tab: 'leaderboard' };
+  if (rawTab === 'home') return { tab: 'home' };
+  return null;
+}
+
 export default function App() {
   const { language, darkMode, t, formatText, translateError } = useAppPreferences();
   const langRef = useRef(language);
@@ -272,8 +309,24 @@ export default function App() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileTab, setProfileTab] = useState<'history' | 'settings'>('history');
 
+  // === NOTIFICATIONS & DEEP-LINK STATE ===
+  const [notifSettings, setNotifSettings] = useState<NotificationSettings>(() =>
+    loadNotificationSettings()
+  );
+  const [deepLinkTrickId, setDeepLinkTrickId] = useState<string | null>(null);
+  const [softAskDismissedNow, setSoftAskDismissedNow] = useState<boolean>(false);
+  const [softAskBusy, setSoftAskBusy] = useState<boolean>(false);
+  const [inAppReminderVisible, setInAppReminderVisible] = useState<boolean>(() =>
+    shouldShowInAppReminderBanner(loadNotificationSettings())
+  );
+
   // === REFS ANTI STALE-CLOSURE ===
   const inputRef = useRef<HTMLInputElement>(null);
+  const screenRef = useRef<ScreenView>(screen);
+  screenRef.current = screen;
+  const pendingLiveRoomRef = useRef<DuelRoom | null>(pendingLiveRoom);
+  pendingLiveRoomRef.current = pendingLiveRoom;
+  const notifiedDuelKeysRef = useRef<Set<string>>(new Set());
   const logsRef = useRef<QuestionLog[]>([]);
   const streakRef = useRef<number>(0);
   const floatIdRef = useRef<number>(0);
@@ -432,13 +485,49 @@ export default function App() {
     [applyLegacyChallengeCode, clearActiveSessionTimers, showToast]
   );
 
-  // === BACA LINK TANTANGAN TEMAN (?c=...) & AMANKAN LINTAS REDIRECT OAUTH ===
+  const applyNotificationDeepLink = useCallback(
+    (target: NotificationDeepLinkTarget) => {
+      clearActiveSessionTimers();
+      if (target.duelCode) {
+        void openChallengeInput(target.duelCode);
+        return;
+      }
+      if (target.tab === 'learn') {
+        if (target.trickId) setDeepLinkTrickId(target.trickId);
+        setScreen('learn');
+        return;
+      }
+      if (target.tab === 'challenges') {
+        setScreen('challenges');
+        return;
+      }
+      if (target.tab === 'leaderboard') {
+        setScreen('leaderboard');
+        return;
+      }
+      if (target.tab === 'profile') {
+        setScreen('profile');
+        return;
+      }
+      setScreen('home');
+    },
+    [clearActiveSessionTimers, openChallengeInput]
+  );
+
+  // === BACA LINK TANTANGAN TEMAN (?c=...) & DEEP-LINK NOTIFIKASI (?tab=...) ===
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlCode = params.get('c');
 
     if (urlCode) {
       void openChallengeInput(urlCode);
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    const deepTarget = parseDeepLinkSearchParams(params);
+    if (deepTarget) {
+      applyNotificationDeepLink(deepTarget);
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
@@ -453,7 +542,41 @@ export default function App() {
     if (storedCode && !applyLegacyChallengeCode(storedCode)) {
       sessionStorage.removeItem(PENDING_CHALLENGE_KEY);
     }
-  }, [applyLegacyChallengeCode, openChallengeInput]);
+  }, [applyLegacyChallengeCode, applyNotificationDeepLink, openChallengeInput]);
+
+  // === DENGARKAN EVENT UPDATE NOTIFIKASI & PESAN SERVICE WORKER ===
+  useEffect(() => {
+    const onNotifUpdated = () => {
+      const fresh = loadNotificationSettings();
+      setNotifSettings(fresh);
+      setInAppReminderVisible(shouldShowInAppReminderBanner(fresh));
+    };
+    window.addEventListener('mathrush:notifications-updated', onNotifUpdated);
+    return () => window.removeEventListener('mathrush:notifications-updated', onNotifUpdated);
+  }, []);
+
+  useEffect(() => {
+    if (
+      Capacitor.isNativePlatform() ||
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator)
+    ) {
+      return;
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type !== 'MATHRUSH_DEEP_LINK' || !data.url) return;
+      try {
+        const parsed = new URL(data.url, window.location.origin);
+        const deepTarget = parseDeepLinkSearchParams(parsed.searchParams);
+        if (deepTarget) applyNotificationDeepLink(deepTarget);
+      } catch {
+        // Ignore invalid deep-link payload from SW
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [applyNotificationDeepLink]);
 
   // === ANIMASI COUNT-UP SKOR DI HALAMAN HASIL ===
   useEffect(() => {
@@ -618,7 +741,7 @@ export default function App() {
     };
   }, [clearActiveSessionTimers, screen, showToast]);
 
-  // Tangkap Android App Link (misal https://mathrush.nekos.my.id/?c=...)
+  // Tangkap Android App Link (misal https://mathrush.nekos.my.id/?c=... atau ?tab=...)
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
@@ -626,9 +749,9 @@ export default function App() {
       if (!rawUrl) return;
       try {
         const parsed = new URL(rawUrl);
-        const challengeCode = parsed.searchParams.get('c');
-        if (!challengeCode) return;
-        void openChallengeInput(challengeCode);
+        const deepTarget = parseDeepLinkSearchParams(parsed.searchParams);
+        if (!deepTarget) return;
+        applyNotificationDeepLink(deepTarget);
       } catch {
         // Abaikan jika format URL tidak valid
       }
@@ -650,7 +773,145 @@ export default function App() {
     return () => {
       void listenerPromise.then((handle) => handle.remove());
     };
-  }, [openChallengeInput]);
+  }, [applyNotificationDeepLink]);
+
+  // Tangkap tap notifikasi lokal Android (LocalNotifications)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cleanup: (() => void) | null = null;
+    let cancelled = false;
+    void registerAndroidNotificationActionListener((target) => {
+      applyNotificationDeepLink(target);
+    }).then((unsub) => {
+      if (cancelled) {
+        unsub?.();
+      } else {
+        cleanup = unsub;
+      }
+    });
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [applyNotificationDeepLink]);
+
+  const recommendedTrick = useMemo(() => {
+    const report = generateCoachReport(recentSessions, language);
+    return report.recommendedTricks[0] ?? MATH_TRICKS[0];
+  }, [recentSessions, language]);
+
+  // Catat aktivitas belajar trik + jadwalkan ulang notifikasi pintar Android
+  useEffect(() => {
+    if (!isInitReady) return;
+    if (screen === 'learn') {
+      void recordUserActivity('learned', recommendedTrick.id);
+    }
+  }, [isInitReady, screen, recommendedTrick.id]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !isInitReady || !hasOnboarded) return;
+    void rescheduleAndroidNotifications(notifSettings, language, {
+      gamesPlayed: Math.max(profile?.gamesPlayed ?? 0, recentSessions.length),
+      questXp: profile?.questXp ?? 0,
+      recommendedTrickId: recommendedTrick.id,
+      recommendedTrickTitle: recommendedTrick.title[language],
+    });
+  }, [
+    isInitReady,
+    hasOnboarded,
+    notifSettings,
+    language,
+    profile?.gamesPlayed,
+    profile?.questXp,
+    recentSessions.length,
+    recommendedTrick,
+  ]);
+
+  // Notifikasi Realtime Live Duel di Android saat pemain tidak sedang di layar room terkait
+  useEffect(() => {
+    if (
+      !Capacitor.isNativePlatform() ||
+      !isSupabaseConfigured ||
+      !supabase ||
+      !isOnline ||
+      !profile ||
+      !notifSettings.enabled ||
+      !notifSettings.duel
+    ) {
+      return;
+    }
+
+    const myId = getDuelPlayerId(profile.userId);
+    const channel = supabase
+      .channel(`android-duel-watch-${myId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'duel_rooms' },
+        (payload) => {
+          const updated = payload.new as DuelRoom | undefined;
+          if (!updated?.code) return;
+          const involved = updated.creator_id === myId || updated.opponent_id === myId;
+          if (!involved) return;
+          if (screenRef.current === 'challenges' && pendingLiveRoomRef.current?.code === updated.code) {
+            return;
+          }
+
+          const stateKey = `${updated.code}:${updated.creator_status}:${updated.opponent_status}`;
+          if (notifiedDuelKeysRef.current.has(stateKey)) return;
+
+          const dict = tRef.current;
+          const fmt = formatTextRef.current;
+
+          if (updated.creator_id !== myId && updated.creator_status === 'finished') {
+            notifiedDuelKeysRef.current.add(stateKey);
+            void showAndroidDuelNotification(
+              updated.code,
+              fmt(dict.notifications.payloads.duelFinishedTitle, { code: updated.code }),
+              fmt(dict.notifications.payloads.duelFinishedBody, {
+                name: updated.creator_name || dict.duelRoom.creatorLabel,
+                score: (updated.creator_score ?? 0).toLocaleString(dict.locale),
+              }),
+              langRef.current
+            );
+          } else if (
+            updated.opponent_id &&
+            updated.opponent_id !== myId &&
+            updated.opponent_status === 'finished'
+          ) {
+            notifiedDuelKeysRef.current.add(stateKey);
+            void showAndroidDuelNotification(
+              updated.code,
+              fmt(dict.notifications.payloads.duelFinishedTitle, { code: updated.code }),
+              fmt(dict.notifications.payloads.duelFinishedBody, {
+                name: updated.opponent_name || dict.duelRoom.opponentLabel,
+                score: (updated.opponent_score ?? 0).toLocaleString(dict.locale),
+              }),
+              langRef.current
+            );
+          } else if (
+            updated.opponent_id &&
+            updated.opponent_id !== myId &&
+            updated.opponent_status === 'playing' &&
+            updated.creator_id === myId
+          ) {
+            notifiedDuelKeysRef.current.add(stateKey);
+            void showAndroidDuelNotification(
+              updated.code,
+              fmt(dict.notifications.payloads.duelTurnTitle, { code: updated.code }),
+              fmt(dict.notifications.payloads.duelTurnBody, {
+                name: updated.opponent_name || dict.duelRoom.opponentLabel,
+              }),
+              langRef.current
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [isOnline, notifSettings.duel, notifSettings.enabled, profile]);
 
   // === REALTIME LIVE DUEL ROOM (LOBBY + HASIL LIVE + RIWAYAT) ===
   useEffect(() => {
@@ -747,6 +1008,11 @@ export default function App() {
       setLiveResultRoom(null);
     }
     setScreen('result');
+    setInAppReminderVisible(false);
+    void recordUserActivity(
+      run.mode === 'trick_drill' ? 'learned' : 'played',
+      run.mode === 'trick_drill' ? run.trick?.id : recommendedTrick.id
+    );
 
     // Simpan ke Rolling 30 Riwayat Lokal (supaya AI Coach makin cerdas)
     if (finalLogs.length > 0 && !isIncompleteSprint) {
@@ -793,6 +1059,15 @@ export default function App() {
             correct: summary.correctCount,
             timeMs: summary.totalTimeMs,
           });
+          const finisherDisplayName =
+            currentProf.username === 'Tamu MathRush'
+              ? dict.common.guestProfileName
+              : currentProf.username || dict.common.guestProfileName;
+          triggerLiveDuelPushNotification(
+            room.code,
+            getDuelPlayerId(currentProf.userId),
+            finisherDisplayName
+          );
           sessionStorage.setItem(PENDING_LIVE_ROOM_KEY, updatedRoom.code);
           setPendingLiveRoom(updatedRoom);
           setLiveResultRoom(null);
@@ -886,7 +1161,14 @@ export default function App() {
       setLastSyncNote(dict.result.noteZen);
       await refreshLocalData();
     }
-  }, [clearActiveSessionTimers, getRunModeKey, refreshDuelHistory, refreshLocalData, updateLocalQuestProgress]);
+  }, [
+    clearActiveSessionTimers,
+    getRunModeKey,
+    recommendedTrick.id,
+    refreshDuelHistory,
+    refreshLocalData,
+    updateLocalQuestProgress,
+  ]);
 
   // === HELPER AMBIL SOAL BERIKUTNYA SESUAI MODE ===
   const generateQuestionForIndex = useCallback((index: number): MathQuestion => {
@@ -963,19 +1245,23 @@ export default function App() {
     setScreen('countdown');
     setCountdownStep(3);
     soundFX.playCountdownBeep(3);
+    hapticCountdown(false);
 
     countdownTimersRef.current = [
       setTimeout(() => {
         setCountdownStep(2);
         soundFX.playCountdownBeep(2);
+        hapticCountdown(false);
       }, 650),
       setTimeout(() => {
         setCountdownStep(1);
         soundFX.playCountdownBeep(1);
+        hapticCountdown(false);
       }, 1300),
       setTimeout(() => {
         setCountdownStep('GO');
         soundFX.playCountdownBeep('GO');
+        hapticCountdown(true);
       }, 1950),
       setTimeout(() => {
         countdownTimersRef.current = [];
@@ -1127,6 +1413,15 @@ export default function App() {
         correct: lastSummary.correctCount,
         timeMs: lastSummary.totalTimeMs,
       });
+      const finisherDisplayName =
+        currentProf.username === 'Tamu MathRush'
+          ? t.common.guestProfileName
+          : currentProf.username || t.common.guestProfileName;
+      triggerLiveDuelPushNotification(
+        liveResultRoom.code,
+        getDuelPlayerId(currentProf.userId),
+        finisherDisplayName
+      );
       sessionStorage.setItem(PENDING_LIVE_ROOM_KEY, updated.code);
       setPendingLiveRoom(updated);
       setLiveResultRoom(null);
@@ -1260,6 +1555,9 @@ export default function App() {
       soundFX.playCorrect();
       logsRef.current.push(check.log);
       streakRef.current += 1;
+      if (streakRef.current === 5 || streakRef.current === 10 || streakRef.current === 20) {
+        hapticSuccess();
+      }
 
       setPrevLog(check.log);
       setLiveScore((s) => s + check.log!.pointsEarned);
@@ -1410,6 +1708,7 @@ export default function App() {
     showToast(res.message);
     if (res.success) {
       soundFX.playCorrect();
+      hapticSuccess();
       await refreshLocalData();
     }
   };
@@ -1588,7 +1887,10 @@ export default function App() {
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             {/* Brand Left */}
             <button
-              onClick={() => setScreen('home')}
+              onClick={() => {
+                hapticNav();
+                setScreen('home');
+              }}
               className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0 active:scale-95 transition-transform"
             >
               <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 group-hover:-rotate-3 transition-transform duration-200">
@@ -1631,7 +1933,10 @@ export default function App() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setScreen(item.id)}
+                    onClick={() => {
+                      hapticNav();
+                      setScreen(item.id);
+                    }}
                     className={`relative px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer ${
                       active
                         ? darkMode
@@ -1657,7 +1962,10 @@ export default function App() {
             {/* Right Controls */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
-                onClick={() => setScreen('profile')}
+                onClick={() => {
+                  hapticNav();
+                  setScreen('profile');
+                }}
                 title={t.header.loginTitle}
                 className={`tactile-press flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${
                   darkMode
@@ -1672,7 +1980,10 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setMuted((m) => !m)}
+                onClick={() => {
+                  hapticNav();
+                  setMuted((m) => !m);
+                }}
                 className={`tactile-press p-2 rounded-xl border cursor-pointer ${pillInactive}`}
                 title={muted ? t.header.soundOnTitle : t.header.soundOffTitle}
                 aria-label={muted ? t.header.soundOnTitle : t.header.soundOffTitle}
@@ -1694,7 +2005,10 @@ export default function App() {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setScreen(item.id)}
+                  onClick={() => {
+                    hapticNav();
+                    setScreen(item.id);
+                  }}
                   className={`relative py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
                     active
                       ? darkMode
@@ -1748,11 +2062,64 @@ export default function App() {
                   </span>
                 </div>
                 <button
-                  onClick={() => setScreen('challenges')}
+                  onClick={() => {
+                    hapticNav();
+                    setScreen('challenges');
+                  }}
                   className="tactile-press px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer"
                 >
                   {t.home.viewChallenge}
                 </button>
+              </div>
+            )}
+
+            {/* Banner Pengingat Halus In-App (Fallback Anti-Spam jika Web Push tidak aktif) */}
+            {inAppReminderVisible && notifSettings.enabled && (
+              <div
+                data-testid="inapp-reminder-banner"
+                className={`stagger-1 rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                  darkMode
+                    ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-100'
+                    : 'bg-indigo-50/80 border-indigo-200 text-indigo-950'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <Bell className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold">
+                      {t.notifications.inAppReminderTitle}
+                    </div>
+                    <p className={`text-[11px] leading-snug mt-0.5 ${mutedCls}`}>
+                      {t.notifications.inAppReminderBody}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticNav();
+                      dismissInAppReminderToday();
+                      setInAppReminderVisible(false);
+                      handleStartArena();
+                    }}
+                    className="tactile-press px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    {t.notifications.inAppReminderAction}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t.common.close}
+                    onClick={() => {
+                      hapticNav();
+                      dismissInAppReminderToday();
+                      setInAppReminderVisible(false);
+                    }}
+                    className={`p-1.5 rounded-xl border cursor-pointer ${pillInactive}`}
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1795,7 +2162,10 @@ export default function App() {
 
               {!profile?.userId ? (
                 <button
-                  onClick={() => void handleGoogleLoginClick()}
+                  onClick={() => {
+                    hapticNav();
+                    void handleGoogleLoginClick();
+                  }}
                   disabled={!isOnline}
                   className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${
                     darkMode
@@ -1868,7 +2238,10 @@ export default function App() {
                   return (
                     <button
                       key={m.id}
-                      onClick={() => setGameMode(m.id)}
+                      onClick={() => {
+                        hapticNav();
+                        setGameMode(m.id);
+                      }}
                       className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer flex flex-col justify-between ${
                         active
                           ? darkMode
@@ -1923,7 +2296,10 @@ export default function App() {
                       {[15, 30, 60, 120].map((sec) => (
                         <button
                           key={sec}
-                          onClick={() => setTimedPresetSec(sec)}
+                          onClick={() => {
+                            hapticNav();
+                            setTimedPresetSec(sec);
+                          }}
                           className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
                             timedPresetSec === sec
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -1944,7 +2320,10 @@ export default function App() {
                       {[10, 25, 50].map((q) => (
                         <button
                           key={q}
-                          onClick={() => setSprintTargetQ(q)}
+                          onClick={() => {
+                            hapticNav();
+                            setSprintTargetQ(q);
+                          }}
                           className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
                             sprintTargetQ === q
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -1965,7 +2344,10 @@ export default function App() {
                         <input
                           type="checkbox"
                           checked={zenUnlimited}
-                          onChange={(e) => setZenUnlimited(e.target.checked)}
+                          onChange={(e) => {
+                            hapticNav();
+                            setZenUnlimited(e.target.checked);
+                          }}
                           className="rounded accent-indigo-600 w-4 h-4"
                         />
                         {t.home.zenNoTimeLimit}
@@ -2030,6 +2412,7 @@ export default function App() {
                     <button
                       key={diff}
                       onClick={() => {
+                        hapticNav();
                         setDifficulty(diff);
                         if (diff !== 'insane') {
                           setSelectedOps((curr) => {
@@ -2089,7 +2472,10 @@ export default function App() {
                   return (
                     <button
                       key={op.id}
-                      onClick={() => toggleOperation(op.id)}
+                      onClick={() => {
+                        hapticNav();
+                        toggleOperation(op.id);
+                      }}
                       className={`tactile-press pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${
                         active
                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -2121,7 +2507,10 @@ export default function App() {
                     return (
                       <button
                         key={op.id}
-                        onClick={() => toggleOperation(op.id)}
+                        onClick={() => {
+                          hapticNav();
+                          toggleOperation(op.id);
+                        }}
                         className={`tactile-press animate-screen-in pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${
                           active
                             ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
@@ -2150,7 +2539,10 @@ export default function App() {
 
             {/* TOMBOL START UTAMA */}
             <button
-              onClick={handleStartArena}
+              onClick={() => {
+                hapticNav();
+                handleStartArena();
+              }}
               className="stagger-4 tactile-press animate-cta-glow w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-lg border-b-4 border-indigo-800 flex items-center justify-center gap-2.5 cursor-pointer"
             >
               <Play className="w-5 h-5 fill-white" />
@@ -2308,7 +2700,10 @@ export default function App() {
                 </div>
 
                 <button
-                  onClick={() => void finishGame()}
+                  onClick={() => {
+                    hapticNav();
+                    void finishGame();
+                  }}
                   className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${pillInactive}`}
                 >
                   {t.common.finish}
@@ -2463,7 +2858,10 @@ export default function App() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void handleRetrySubmitLiveDuel()}
+                    onClick={() => {
+                      hapticNav();
+                      void handleRetrySubmitLiveDuel();
+                    }}
                     className="tactile-press px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer"
                   >
                     {t.result.retrySendScore}
@@ -2556,13 +2954,19 @@ export default function App() {
                     className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-mono ${cardCls}`}
                   />
                   <button
-                    onClick={() => void handleCopyShareLink()}
+                    onClick={() => {
+                      hapticNav();
+                      void handleCopyShareLink();
+                    }}
                     className="tactile-press px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <Copy className="w-4 h-4" aria-hidden="true" /> {t.common.copyLink}
                   </button>
                   <button
-                    onClick={() => void handleNativeShareLink()}
+                    onClick={() => {
+                      hapticNav();
+                      void handleNativeShareLink();
+                    }}
                     className={`tactile-press px-4 py-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${cardCls}`}
                   >
                     <Share2 className="w-4 h-4" aria-hidden="true" /> {t.common.share}
@@ -2673,7 +3077,10 @@ export default function App() {
 
               <div className="grid grid-cols-2 gap-2.5 mt-6">
                 <button
-                  onClick={handleReplayLastSession}
+                  onClick={() => {
+                    hapticNav();
+                    handleReplayLastSession();
+                  }}
                   className="tactile-press py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800"
                 >
                   <RotateCcw className="w-4 h-4" />{' '}
@@ -2684,9 +3091,10 @@ export default function App() {
                     : t.result.playAgain}
                 </button>
                 <button
-                  onClick={() =>
-                    setScreen(activeTrick ? 'learn' : activeDuel ? 'challenges' : 'home')
-                  }
+                  onClick={() => {
+                    hapticNav();
+                    setScreen(activeTrick ? 'learn' : activeDuel ? 'challenges' : 'home');
+                  }}
                   className={`tactile-press py-3.5 rounded-2xl font-bold text-sm border cursor-pointer ${pillInactive}`}
                 >
                   {activeTrick
@@ -2697,6 +3105,87 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            {/* SOFT-ASK NOTIFIKASI PINTAR (HANYA SETELAH SELESAI >= 1 GAME) */}
+            {!softAskDismissedNow &&
+              shouldShowNotifSoftAsk(
+                Math.max(profile?.gamesPlayed ?? 0, recentSessions.length),
+                notifSettings
+              ) && (
+                <div
+                  data-testid="notif-soft-ask-card"
+                  className={`stagger-2 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                    darkMode
+                      ? 'bg-indigo-500/10 border-indigo-500/30 text-slate-100'
+                      : 'bg-indigo-50/70 border-indigo-200 text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Bell className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <div className="font-extrabold text-sm">{t.notifications.softAskTitle}</div>
+                      <p className={`text-xs mt-0.5 leading-relaxed ${mutedCls}`}>
+                        {t.notifications.softAskDesc}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="notif-soft-ask-dismiss"
+                      onClick={() => {
+                        hapticNav();
+                        dismissSoftAskPermanently();
+                        setSoftAskDismissedNow(true);
+                      }}
+                      className={`tactile-press px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer ${pillInactive}`}
+                    >
+                      {t.notifications.softAskDismissBtn}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={softAskBusy}
+                      data-testid="notif-soft-ask-enable"
+                      onClick={async () => {
+                        hapticNav();
+                        setSoftAskBusy(true);
+                        try {
+                          const res = await enableNotificationsWithPermission(
+                            notifSettings,
+                            language,
+                            {
+                              gamesPlayed: Math.max(
+                                profile?.gamesPlayed ?? 0,
+                                recentSessions.length
+                              ),
+                              questXp: profile?.questXp ?? 0,
+                              recommendedTrickId: recommendedTrick.id,
+                              recommendedTrickTitle: recommendedTrick.title[language],
+                            },
+                            currentDuelPlayerId
+                          );
+                          setNotifSettings(res.settings);
+                          setInAppReminderVisible(shouldShowInAppReminderBanner(res.settings));
+                          dismissSoftAskPermanently();
+                          setSoftAskDismissedNow(true);
+                          showToast(
+                            res.denied
+                              ? t.notifications.softAskBlockedToast
+                              : t.notifications.softAskEnabledToast
+                          );
+                        } finally {
+                          setSoftAskBusy(false);
+                        }
+                      }}
+                      className="tactile-press px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      {t.notifications.softAskEnableBtn}
+                    </button>
+                  </div>
+                </div>
+              )}
 
             {/* Rincian Waktu Setiap Soal */}
             <div className={`stagger-2 rounded-3xl border p-5 ${cardCls}`}>
@@ -2759,6 +3248,8 @@ export default function App() {
           <LearnView
             darkMode={darkMode}
             sessions={recentSessions}
+            initialTrickId={deepLinkTrickId}
+            onConsumeInitialTrick={() => setDeepLinkTrickId(null)}
             onStartTrickDrill={handleStartTrickDrill}
             onPracticeWeakOp={handlePracticeWeakOp}
             onGoToArena={() => setScreen('home')}
@@ -2820,7 +3311,10 @@ export default function App() {
                   {LEADERBOARD_MODE_KEYS.map((modeKey) => (
                     <button
                       key={modeKey}
-                      onClick={() => setLbModeKey(modeKey)}
+                      onClick={() => {
+                        hapticNav();
+                        setLbModeKey(modeKey);
+                      }}
                       className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
                         lbModeKey === modeKey ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
                       }`}
@@ -2833,7 +3327,10 @@ export default function App() {
                   {(['easy', 'medium', 'hard', 'insane'] as Difficulty[]).map((d) => (
                     <button
                       key={d}
-                      onClick={() => setLbDifficulty(d)}
+                      onClick={() => {
+                        hapticNav();
+                        setLbDifficulty(d);
+                      }}
                       className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
                         lbDifficulty === d
                           ? darkMode
@@ -2943,7 +3440,10 @@ export default function App() {
                 </div>
                 {!profile.userId && isOnline && (
                   <button
-                    onClick={() => void handleGoogleLoginClick()}
+                    onClick={() => {
+                      hapticNav();
+                      void handleGoogleLoginClick();
+                    }}
                     className="tactile-press px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
                     {t.profile.loginGoogleBtn}
@@ -3006,7 +3506,10 @@ export default function App() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setProfileTab(tab.id)}
+                    onClick={() => {
+                      hapticNav();
+                      setProfileTab(tab.id);
+                    }}
                     className={`tactile-press py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
                       profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
                     }`}
@@ -3061,6 +3564,23 @@ export default function App() {
               <div key="tab-settings" className="space-y-4 animate-screen-in">
                 <PreferencesCard />
 
+                <AudioHapticCard muted={muted} onToggleMuted={() => setMuted((m) => !m)} />
+
+                <NotificationsCard
+                  settings={notifSettings}
+                  gamesPlayed={Math.max(profile?.gamesPlayed ?? 0, recentSessions.length)}
+                  questXp={profile?.questXp ?? 0}
+                  recommendedTrickId={recommendedTrick.id}
+                  recommendedTrickTitle={recommendedTrick.title[language]}
+                  playerId={currentDuelPlayerId}
+                  isLoggedIn={Boolean(profile?.userId)}
+                  onSettingsChange={(next) => {
+                    setNotifSettings(next);
+                    setInAppReminderVisible(shouldShowInAppReminderBanner(next));
+                  }}
+                  onToast={showToast}
+                />
+
                 <div className={`rounded-3xl border p-5 space-y-5 ${cardCls}`}>
                   <div className="space-y-3">
                     <h3 className="font-extrabold text-sm">{t.profile.editTitle}</h3>
@@ -3090,7 +3610,10 @@ export default function App() {
                     </div>
                     {profileError && <div className="text-xs font-bold text-rose-500">{profileError}</div>}
                     <button
-                      onClick={() => void handleSaveProfile()}
+                      onClick={() => {
+                        hapticNav();
+                        void handleSaveProfile();
+                      }}
                       className="tactile-press px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                     >
                       {t.common.saveChanges}
@@ -3102,7 +3625,10 @@ export default function App() {
                     <div className="flex flex-wrap gap-2">
                       {profile.userId && (
                         <button
-                          onClick={() => void handleLogout()}
+                          onClick={() => {
+                            hapticNav();
+                            void handleLogout();
+                          }}
                           className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${pillInactive}`}
                         >
                           <LogOut className="w-4 h-4" /> {t.profile.logoutBtn}
@@ -3110,7 +3636,10 @@ export default function App() {
                       )}
 
                       <button
-                        onClick={() => void handleResetLocal()}
+                        onClick={() => {
+                          hapticNav();
+                          void handleResetLocal();
+                        }}
                         className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
                           darkMode
                             ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
@@ -3122,7 +3651,10 @@ export default function App() {
 
                       {profile.userId && (
                         <button
-                          onClick={() => void handleDeleteAccount()}
+                          onClick={() => {
+                            hapticNav();
+                            void handleDeleteAccount();
+                          }}
                           className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
                             darkMode
                               ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
