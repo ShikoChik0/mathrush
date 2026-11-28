@@ -280,6 +280,30 @@ export async function syncWithSupabase(): Promise<LocalProfile> {
       }
     }
 
+    // 1c. Sinkronkan Tantangan Harian offline yang belum masuk Cloud
+    const unsyncedDaily = (await localDb.dailyAttempts.toArray()).filter((d) => !d.syncedCloud);
+    for (const d of unsyncedDaily) {
+      const { data: dData, error: dErr } = await supabase.rpc('submit_daily_challenge', {
+        p_challenge_date: d.challengeDate,
+        p_score: d.score,
+        p_correct_count: d.correctCount,
+        p_elapsed_ms: d.elapsedMs,
+        p_pattern: d.pattern,
+      });
+      if (!dErr && dData) {
+        await localDb.dailyAttempts.put({
+          ...d,
+          rank: typeof dData.rank === 'number' ? dData.rank : d.rank ?? null,
+          totalPlayers:
+            typeof dData.total_players === 'number' ? dData.total_players : d.totalPlayers ?? null,
+          percentile:
+            typeof dData.percentile === 'number' ? dData.percentile : d.percentile ?? null,
+          streak: typeof dData.streak === 'number' ? dData.streak : d.streak ?? null,
+          syncedCloud: true,
+        });
+      }
+    }
+
     // 2. Tarik profil & klaim Misi WIB via RPC aman get_my_profile
     const { data: rpcData, error: rpcErr } = await supabase.rpc('get_my_profile');
 

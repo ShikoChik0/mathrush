@@ -13,7 +13,9 @@ export type GameMode =
   | 'ranked_sprint'
   | 'zen_practice'
   | 'trick_drill'
-  | 'friend_challenge';
+  | 'friend_challenge'
+  | 'daily_challenge'
+  | 'mistake_review';
 
 export interface MathQuestion {
   id: string;
@@ -26,6 +28,7 @@ export interface MathQuestion {
   expectedInput: string;
   isDecimal: boolean;
   createdAt: number;
+  trickId?: string | null;
 }
 
 export interface QuestionLog {
@@ -234,7 +237,7 @@ export function calculateQuestionScore(
   currentStreak: number,
   mode: GameMode
 ): number {
-  if (mode === 'zen_practice' || mode === 'trick_drill') return 0;
+  if (mode === 'zen_practice' || mode === 'trick_drill' || mode === 'mistake_review') return 0;
 
   const { basePoints, targetTimeMs, minMs } = DIFFICULTY_CONFIG[difficulty];
   const safeTime = Math.max(minMs, timeTakenMs);
@@ -333,10 +336,17 @@ export function summarizeGameSession(
   const totalTimeMs = logs.reduce((sum, l) => sum + l.timeTakenMs, 0);
   const avgTimePerQuestionMs = Math.round(totalTimeMs / totalQuestions);
 
-  const isNoScore = mode === 'zen_practice' || mode === 'trick_drill';
+  const isNoScore =
+    mode === 'zen_practice' || mode === 'trick_drill' || mode === 'mistake_review';
   const accuracyMultiplier = accuracyPct < 75 ? Math.pow(accuracyPct / 100, 2) : 1;
   const finalPureScore = isNoScore ? 0 : Math.round(rawScore * accuracyMultiplier);
-  const questXpEarned = isNoScore ? 0 : correctCount * DIFFICULTY_CONFIG[difficulty].xpPerCorrect;
+  const questXpEarned = isNoScore
+    ? 0
+    : mode === 'daily_challenge'
+    ? totalQuestions === 15
+      ? 50 + correctCount * 15
+      : 0
+    : correctCount * DIFFICULTY_CONFIG[difficulty].xpPerCorrect;
 
   return {
     rawScore,

@@ -55,6 +55,7 @@ interface ChallengesViewProps {
   onOpenCodeOrLink: (rawInput: string) => Promise<{ ok: boolean; errorMsg?: string }>;
   onRefreshDuelHistory: () => void;
   onAcceptFriendDuel: (payload: FriendChallengePayload) => void;
+  onToast?: (msg: string) => void;
 }
 
 export function ChallengesView({
@@ -79,6 +80,7 @@ export function ChallengesView({
   onOpenCodeOrLink,
   onRefreshDuelHistory,
   onAcceptFriendDuel,
+  onToast,
 }: ChallengesViewProps) {
   const { darkMode: ctxDark, t, formatText } = useAppPreferences();
   const darkMode = darkModeProp ?? ctxDark;
@@ -197,6 +199,7 @@ export function ChallengesView({
               myPlayerName={displayName}
               darkMode={darkMode}
               onStartPlay={(room) => onStartDuelGame(room)}
+              onToast={onToast}
               onClose={() => {
                 onSelectDuelRoom(null);
                 onRefreshDuelHistory();

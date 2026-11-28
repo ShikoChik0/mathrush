@@ -30,6 +30,9 @@ import {
   Share2,
   Bell,
   X,
+  Image as ImageIcon,
+  Download,
+  Lightbulb,
 } from 'lucide-react';
 import {
   createMathQuestion,
@@ -41,6 +44,7 @@ import {
   normalizeUserInput,
   SKIP_COOLDOWN_MS,
   type Difficulty,
+  type BasicOperation,
   type Operation,
   type ConcreteOperation,
   type GameMode,
@@ -62,12 +66,15 @@ import {
   saveLocalSessionRolling30,
   clearAllLocalData,
   QUEST_DEFINITIONS,
+  getWibDateKey,
   getWibDailyKey,
   getWibWeeklyKey,
   getWibCountdowns,
   type LocalProfile,
   type LocalSessionRecord,
   type LocalQuestState,
+  type LocalDailyAttempt,
+  type LocalMistakeRecord,
 } from './db/localDb';
 import {
   loginWithGoogle,
@@ -104,8 +111,31 @@ import { PreferencesCard } from './components/PreferencesCard';
 import { AudioHapticCard } from './components/AudioHapticCard';
 import { NotificationsCard } from './components/NotificationsCard';
 import { ProfileFooter } from './components/ProfileFooter';
+import { DailyChallengeCard } from './components/DailyChallengeCard';
+import { StatsVisualCard } from './components/StatsVisualCard';
 import { useAppPreferences } from './i18n/AppPreferencesContext';
 import { hapticNav, hapticCountdown, hapticSuccess } from './services/hapticService';
+import {
+  DAILY_CHALLENGE_COUNT,
+  computeDailyPattern,
+  generateDailyChallengeQuestions,
+  getDailyEditionNumber,
+  loadTodayDailyChallengeState,
+  patternToEmojiRows,
+  saveAndSyncDailyAttempt,
+  shareDailyAttemptText,
+} from './services/dailyChallengeService';
+import {
+  buildMistakeReviewQuestions,
+  markMistakeSolved,
+  recordMistakesFromLogs,
+} from './services/mistakeService';
+import { shareScoreCard } from './services/scoreCardService';
+import {
+  checkAndroidApkUpdate,
+  dismissApkUpdateVersion,
+  type ApkUpdateInfo,
+} from './services/updateCheckerService';
 import {
   dismissInAppReminderToday,
   dismissSoftAskPermanently,
@@ -272,11 +302,23 @@ export default function App() {
   const [gameMode, setGameMode] = useState<GameMode>('ranked_timed');
   const [difficulty, setDifficulty] = useState<Difficulty>('easy');
   const [selectedOps, setSelectedOps] = useState<Operation[]>(['mixed']);
+  const [zenOps, setZenOps] = useState<BasicOperation[]>(['add', 'sub', 'mul', 'div']);
+  const [zenWeakOverrideOp, setZenWeakOverrideOp] = useState<ConcreteOperation | null>(null);
   const [timedPresetSec, setTimedPresetSec] = useState<number>(60);
   const [sprintTargetQ, setSprintTargetQ] = useState<number>(25);
   const [zenCustomSec, setZenCustomSec] = useState<number>(60);
   const [zenInputText, setZenInputText] = useState<string>('60');
   const [zenUnlimited, setZenUnlimited] = useState<boolean>(false);
+
+  // === DAILY CHALLENGE, MISTAKES & APK UPDATE STATE ===
+  const [dailyAttempts, setDailyAttempts] = useState<LocalDailyAttempt[]>([]);
+  const [todayDailyAttempt, setTodayDailyAttempt] = useState<LocalDailyAttempt | null>(null);
+  const [dailyStreak, setDailyStreak] = useState<number>(0);
+  const [dailyTotalPlayers, setDailyTotalPlayers] = useState<number | null>(null);
+  const [lastDailyAttemptResult, setLastDailyAttemptResult] = useState<LocalDailyAttempt | null>(null);
+  const [mistakes, setMistakes] = useState<LocalMistakeRecord[]>([]);
+  const [sharingResultCard, setSharingResultCard] = useState<boolean>(false);
+  const [apkUpdateInfo, setApkUpdateInfo] = useState<ApkUpdateInfo | null>(null);
 
   // === ACTIVE GAMEPLAY STATE ===
   const [countdownStep, setCountdownStep] = useState<3 | 2 | 1 | 'GO'>(3);
@@ -626,6 +668,17 @@ export default function App() {
 
     const history = await localDb.sessions.orderBy('playedAt').reverse().toArray();
     setRecentSessions(history);
+
+    const allDaily = await localDb.dailyAttempts.orderBy('createdAt').reverse().toArray();
+    setDailyAttempts(allDaily);
+
+    const savedMistakes = await localDb.mistakes.orderBy('createdAt').reverse().toArray();
+    setMistakes(savedMistakes);
+
+    const dailySummary = await loadTodayDailyChallengeState();
+    setTodayDailyAttempt(dailySummary.attempt);
+    setDailyStreak(dailySummary.streak);
+    setDailyTotalPlayers(dailySummary.totalPlayers);
   }, []);
 
   // === INITIALIZE & SYNC LISTENERS ===
@@ -708,6 +761,12 @@ export default function App() {
     });
 
     const countdownClock = setInterval(() => setWibCountdowns(getWibCountdowns()), 30000);
+
+    if (Capacitor.isNativePlatform()) {
+      void checkAndroidApkUpdate().then((info) => {
+        if (info?.hasUpdate) setApkUpdateInfo(info);
+      });
+    }
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -939,6 +998,8 @@ export default function App() {
   // === HELPER MODE KEY ===
   const getRunModeKey = useCallback(
     (mode: GameMode, trick: MathTrick | null, duel: ActiveDuelConfig | null): string => {
+      if (mode === 'daily_challenge') return `daily_${getWibDateKey()}`;
+      if (mode === 'mistake_review') return 'mistake_review';
       if (mode === 'trick_drill') return `trick_${trick?.id ?? 'drill'}`;
       if (mode === 'friend_challenge') {
         return duel?.duelMode === 'time'
@@ -1005,18 +1066,24 @@ export default function App() {
     setLastSummary(summary);
     setGeneratedShareUrl(null);
     setLiveResultSubmitError(null);
+    setLastDailyAttemptResult(null);
     if (run.mode !== 'friend_challenge' || !run.duel?.liveRoom) {
       setLiveResultRoom(null);
     }
     setScreen('result');
     setInAppReminderVisible(false);
     void recordUserActivity(
-      run.mode === 'trick_drill' ? 'learned' : 'played',
+      run.mode === 'trick_drill' || run.mode === 'mistake_review' ? 'learned' : 'played',
       run.mode === 'trick_drill' ? run.trick?.id : recommendedTrick.id
     );
 
-    // Simpan ke Rolling 30 Riwayat Lokal (supaya AI Coach makin cerdas)
-    if (finalLogs.length > 0 && !isIncompleteSprint) {
+    // Simpan kesalahan untuk fitur Ulangi Soal yang Salah
+    if (run.mode !== 'mistake_review' && finalLogs.some((l) => !l.isCorrect)) {
+      await recordMistakesFromLogs(finalLogs, run.difficulty);
+    }
+
+    // Simpan ke Rolling 30 Riwayat Lokal (supaya AI Coach makin cerdas & heatmap terisi)
+    if (finalLogs.length > 0 && !isIncompleteSprint && run.mode !== 'mistake_review') {
       await saveLocalSessionRolling30({
         mode: run.mode,
         modeKey,
@@ -1034,6 +1101,43 @@ export default function App() {
     const dict = tRef.current;
     const lang = langRef.current;
     const fmt = formatTextRef.current;
+
+    // 0a. Mode Ulangi Kesalahan
+    if (run.mode === 'mistake_review') {
+      setLastSyncNote(dict.mistakes.noteDone);
+      await refreshLocalData();
+      return;
+    }
+
+    // 0b. Mode Tantangan Harian Global (1x/hari)
+    if (run.mode === 'daily_challenge') {
+      const dateKey = getWibDateKey();
+      const edition = getDailyEditionNumber(dateKey);
+      const { pattern, correctCount, elapsedMs: dailyElapsed } = computeDailyPattern(
+        run.seededQueue,
+        finalLogs
+      );
+      const savedDaily = await saveAndSyncDailyAttempt({
+        challengeDate: dateKey,
+        score: summary.finalPureScore,
+        correctCount,
+        elapsedMs: Math.max(dailyElapsed, Math.round(summary.totalTimeMs || 500)),
+        pattern,
+        logs: finalLogs,
+      });
+      setLastDailyAttemptResult(savedDaily);
+      setTodayDailyAttempt(savedDaily);
+      setLastSyncNote(
+        savedDaily.syncedCloud && savedDaily.rank && savedDaily.totalPlayers
+          ? fmt(dict.dailyChallenge.noteSynced, {
+              edition,
+              rank: `#${savedDaily.rank}/${savedDaily.totalPlayers}`,
+            })
+          : dict.dailyChallenge.noteOffline
+      );
+      await refreshLocalData();
+      return;
+    }
 
     // 1. Mode Latihan Trik
     if (run.mode === 'trick_drill') {
@@ -1178,6 +1282,12 @@ export default function App() {
       const q = run.trick.generateQuestion();
       return { ...q, createdAt: performance.now() };
     }
+    if (run.mode === 'daily_challenge' || run.mode === 'mistake_review') {
+      const preset = run.seededQueue[index];
+      if (preset) {
+        return { ...preset, createdAt: performance.now() };
+      }
+    }
     if (run.mode === 'friend_challenge') {
       while (run.seededQueue.length <= index && run.seededRng) {
         run.seededQueue.push(createMathQuestion(run.difficulty, run.ops, run.seededRng));
@@ -1287,16 +1397,65 @@ export default function App() {
     setActiveTrick(null);
     setActiveDuel(null);
     setLiveResultRoom(null);
+    const runOps: Operation[] =
+      modeToRun === 'zen_practice' ? (zenWeakOverrideOp ? [zenWeakOverrideOp] : zenOps) : selectedOps;
     sessionRunRef.current = {
       mode: modeToRun,
       difficulty,
-      ops: selectedOps,
+      ops: runOps,
       trick: null,
       duel: null,
       seededQueue: [],
       seededRng: null,
       targetCount: modeToRun === 'ranked_sprint' ? sprintTargetQ : 0,
       durationMs,
+    };
+    launchWithCountdown();
+  };
+
+  // === START TANTANGAN HARIAN GLOBAL (15 SOAL DETERMINISTIK, 1X/HARI) ===
+  const handleStartDailyChallenge = async () => {
+    const dateKey = getWibDateKey();
+    const existing = await localDb.dailyAttempts.get(dateKey);
+    if (existing || todayDailyAttempt) return;
+
+    const questions = generateDailyChallengeQuestions(dateKey);
+    setActiveTrick(null);
+    setActiveDuel(null);
+    setLiveResultRoom(null);
+    sessionRunRef.current = {
+      mode: 'daily_challenge',
+      difficulty: 'medium',
+      ops: ['mixed'],
+      trick: null,
+      duel: null,
+      seededQueue: questions,
+      seededRng: null,
+      targetCount: DAILY_CHALLENGE_COUNT,
+      durationMs: 0,
+    };
+    launchWithCountdown();
+  };
+
+  // === START LATIH ULANG KESALAHAN (MISTAKE BANK) ===
+  const handleStartMistakeReview = async () => {
+    const list = await localDb.mistakes.orderBy('createdAt').reverse().toArray();
+    if (list.length === 0) return;
+
+    const questions = buildMistakeReviewQuestions(list);
+    setActiveTrick(null);
+    setActiveDuel(null);
+    setLiveResultRoom(null);
+    sessionRunRef.current = {
+      mode: 'mistake_review',
+      difficulty: list[0]?.difficulty ?? 'easy',
+      ops: ['mixed'],
+      trick: null,
+      duel: null,
+      seededQueue: questions,
+      seededRng: null,
+      targetCount: questions.length,
+      durationMs: 0,
     };
     launchWithCountdown();
   };
@@ -1505,7 +1664,13 @@ export default function App() {
     setZenUnlimited(false);
     setZenCustomSec(60);
     setZenInputText('60');
-    if (isInsaneOnly) setDifficulty('insane');
+    if (isInsaneOnly) {
+      setDifficulty('insane');
+      setZenWeakOverrideOp(op);
+    } else {
+      setZenWeakOverrideOp(null);
+      setZenOps([op as BasicOperation]);
+    }
     setSelectedOps([op]);
     setScreen('home');
     showToast(t.toasts.zenPreparedForWeakOp);
@@ -1514,6 +1679,14 @@ export default function App() {
   // === MAIN LAGI DI HALAMAN HASIL ===
   const handleReplayLastSession = () => {
     const run = sessionRunRef.current;
+    if (run.mode === 'daily_challenge') {
+      setScreen('home');
+      return;
+    }
+    if (run.mode === 'mistake_review') {
+      void handleStartMistakeReview();
+      return;
+    }
     if (run.mode === 'trick_drill' && run.trick) {
       handleStartTrickDrill(run.trick);
       return;
@@ -1558,6 +1731,15 @@ export default function App() {
       streakRef.current += 1;
       if (streakRef.current === 5 || streakRef.current === 10 || streakRef.current === 20) {
         hapticSuccess();
+      }
+
+      if (run.mode === 'mistake_review') {
+        void markMistakeSolved(currentQ.display, currentQ.operation).then((removed) => {
+          if (removed) {
+            hapticSuccess();
+            void localDb.mistakes.orderBy('createdAt').reverse().toArray().then(setMistakes);
+          }
+        });
       }
 
       setPrevLog(check.log);
@@ -1632,6 +1814,16 @@ export default function App() {
         return next.length === 0 ? ['mixed'] : next;
       }
       return [...withoutMixed, op];
+    });
+  };
+
+  const toggleZenOperation = (op: BasicOperation) => {
+    setZenWeakOverrideOp(null);
+    setZenOps((prev) => {
+      if (prev.includes(op)) {
+        return prev.length <= 1 ? prev : prev.filter((item) => item !== op);
+      }
+      return [...prev, op];
     });
   };
 
@@ -1855,6 +2047,7 @@ export default function App() {
     mobileLabel: string;
     icon: typeof Play;
     badge?: number;
+    hasDot?: boolean;
   }[] = [
     { id: 'home', label: t.nav.arena, mobileLabel: t.nav.arena, icon: Play },
     { id: 'learn', label: t.nav.learn, mobileLabel: t.nav.learn, icon: BookOpen },
@@ -1866,7 +2059,13 @@ export default function App() {
       badge: challengeBadgeCount,
     },
     { id: 'leaderboard', label: t.nav.leaderboard, mobileLabel: t.nav.leaderboard, icon: Trophy },
-    { id: 'profile', label: t.nav.profile, mobileLabel: t.nav.profile, icon: User },
+    {
+      id: 'profile',
+      label: t.nav.profile,
+      mobileLabel: t.nav.profile,
+      icon: User,
+      hasDot: Boolean(apkUpdateInfo?.hasUpdate),
+    },
   ];
 
   const activeRun = sessionRunRef.current;
@@ -1954,6 +2153,12 @@ export default function App() {
                       <span className="ml-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
                         {item.badge}
                       </span>
+                    ) : item.hasDot ? (
+                      <span
+                        data-testid="profile-update-dot"
+                        className="w-2 h-2 rounded-full bg-emerald-500"
+                        aria-hidden="true"
+                      />
                     ) : null}
                   </button>
                 );
@@ -2022,6 +2227,11 @@ export default function App() {
                   <span className="truncate max-w-full">{item.mobileLabel}</span>
                   {item.badge && item.badge > 0 ? (
                     <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                  ) : item.hasDot ? (
+                    <span
+                      className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-emerald-500"
+                      aria-hidden="true"
+                    />
                   ) : null}
                 </button>
               );
@@ -2123,6 +2333,23 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            {/* Tantangan Harian Global (Ala Wordle) */}
+            <DailyChallengeCard
+              dateKey={getWibDateKey()}
+              edition={getDailyEditionNumber()}
+              attempt={todayDailyAttempt}
+              streak={dailyStreak}
+              totalPlayers={dailyTotalPlayers}
+              countdownText={
+                language === 'en'
+                  ? `${wibCountdowns.dailyHours}h ${wibCountdowns.dailyMinutes}m`
+                  : `${wibCountdowns.dailyHours}j ${wibCountdowns.dailyMinutes}m`
+              }
+              playerName={displayProfileName}
+              onPlayDaily={() => void handleStartDailyChallenge()}
+              onToast={showToast}
+            />
 
             {/* Greeting & Quick Sync Card */}
             <div
@@ -2339,52 +2566,92 @@ export default function App() {
                 )}
 
                 {gameMode === 'zen_practice' && (
-                  <div className="w-full flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={zenUnlimited}
-                          onChange={(e) => {
-                            hapticNav();
-                            setZenUnlimited(e.target.checked);
-                          }}
-                          className="rounded accent-indigo-600 w-4 h-4"
-                        />
-                        {t.home.zenNoTimeLimit}
-                      </label>
-                      {!zenUnlimited && (
-                        <div className="flex items-center gap-2">
-                          <label htmlFor="zen-custom-sec" className={`text-xs font-semibold ${mutedCls}`}>
-                            {t.home.zenCustomTimerLabel}
-                          </label>
+                  <div className="w-full space-y-3.5">
+                    <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                           <input
-                            id="zen-custom-sec"
-                            type="text"
-                            inputMode="numeric"
-                            value={zenInputText}
+                            type="checkbox"
+                            checked={zenUnlimited}
                             onChange={(e) => {
-                              const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 4);
-                              setZenInputText(digitsOnly);
+                              hapticNav();
+                              setZenUnlimited(e.target.checked);
                             }}
-                            onBlur={() => {
-                              const clamped = Math.min(3600, Math.max(5, parseInt(zenInputText, 10) || 60));
-                              setZenCustomSec(clamped);
-                              setZenInputText(String(clamped));
-                            }}
-                            placeholder="60"
-                            className={`w-24 px-3 py-1.5 rounded-xl border text-xs font-extrabold tabular-nums ${cardCls}`}
+                            className="rounded accent-indigo-600 w-4 h-4"
                           />
-                        </div>
-                      )}
+                          {t.home.zenNoTimeLimit}
+                        </label>
+                        {!zenUnlimited && (
+                          <div className="flex items-center gap-2">
+                            <label htmlFor="zen-custom-sec" className={`text-xs font-semibold ${mutedCls}`}>
+                              {t.home.zenCustomTimerLabel}
+                            </label>
+                            <input
+                              id="zen-custom-sec"
+                              type="text"
+                              inputMode="numeric"
+                              value={zenInputText}
+                              onChange={(e) => {
+                                const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                setZenInputText(digitsOnly);
+                              }}
+                              onBlur={() => {
+                                const clamped = Math.min(3600, Math.max(5, parseInt(zenInputText, 10) || 60));
+                                setZenCustomSec(clamped);
+                                setZenInputText(String(clamped));
+                              }}
+                              placeholder="60"
+                              className={`w-24 px-3 py-1.5 rounded-xl border text-xs font-extrabold tabular-nums ${cardCls}`}
+                            />
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold px-3 py-1 rounded-full ${
+                          darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
+                        }`}
+                      >
+                        {t.home.zenTelemetryPill}
+                      </span>
                     </div>
-                    <span
-                      className={`text-[11px] font-bold px-3 py-1 rounded-full ${
-                        darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
-                      }`}
-                    >
-                      {t.home.zenTelemetryPill}
-                    </span>
+
+                    {/* Zen Custom Basic Operations (+ - × ÷) */}
+                    <div className={`pt-3 border-t ${dividerCls}`}>
+                      <div className={`text-xs font-bold mb-2 ${mutedCls}`}>{t.home.zenOpsLabel}</div>
+                      <div className="flex flex-wrap gap-2">
+                        {(
+                          [
+                            { id: 'add', symbol: '+' },
+                            { id: 'sub', symbol: '−' },
+                            { id: 'mul', symbol: '×' },
+                            { id: 'div', symbol: '÷' },
+                          ] as const
+                        ).map((zOp) => {
+                          const active = !zenWeakOverrideOp && zenOps.includes(zOp.id);
+                          const shortLabel = t.operations.short[zOp.id];
+                          return (
+                            <button
+                              type="button"
+                              key={zOp.id}
+                              data-testid={`zen-op-${zOp.id}`}
+                              aria-pressed={active}
+                              onClick={() => {
+                                hapticNav();
+                                toggleZenOperation(zOp.id);
+                              }}
+                              className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+                                active
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                  : pillInactive
+                              }`}
+                            >
+                              <span>{zOp.symbol}</span>
+                              <span>{shortLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2454,8 +2721,9 @@ export default function App() {
               </div>
             </section>
 
-            {/* SECTION 3: JENIS OPERASI SOAL */}
-            <section className={`stagger-4 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+            {/* SECTION 3: JENIS OPERASI SOAL (RANKED / DEFAULT) */}
+            {gameMode !== 'zen_practice' && (
+              <section className={`stagger-4 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -2536,7 +2804,8 @@ export default function App() {
                     );
                   })}
               </div>
-            </section>
+              </section>
+            )}
 
             {/* TOMBOL START UTAMA */}
             <button
@@ -2620,6 +2889,37 @@ export default function App() {
                 <span className="shrink-0 tabular-nums">
                   {answeredCount}/{TRICK_DRILL_COUNT}
                 </span>
+              </div>
+            )}
+
+            {activeRun.mode === 'mistake_review' && currentQ.trickId && (
+              <div
+                data-testid="mistake-trick-hint"
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                  darkMode
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-200'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 truncate">
+                  <Lightbulb className="w-3.5 h-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+                  <span className="truncate">
+                    {MATH_TRICKS.find((item) => item.id === currentQ.trickId)?.title[language] ?? ''}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="mistake-view-trick-btn"
+                  onClick={() => {
+                    hapticNav();
+                    clearActiveSessionTimers();
+                    setDeepLinkTrickId(currentQ.trickId ?? null);
+                    setScreen('learn');
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-extrabold shrink-0 cursor-pointer"
+                >
+                  {t.mistakes.viewRelatedTrick}
+                </button>
               </div>
             )}
 
@@ -2767,7 +3067,9 @@ export default function App() {
                     t.play.typeNumberAutoNext
                   )}
                 </span>
-                {activeRun.mode !== 'zen_practice' && activeRun.mode !== 'trick_drill' && (
+                {activeRun.mode !== 'zen_practice' &&
+                  activeRun.mode !== 'trick_drill' &&
+                  activeRun.mode !== 'mistake_review' && (
                   <span className="font-extrabold text-indigo-500 tabular-nums">
                     {liveScore.toLocaleString(t.locale)} {t.play.pointsAbbr}
                   </span>
@@ -2996,6 +3298,7 @@ export default function App() {
 
               {activeRun.mode !== 'trick_drill' &&
               activeRun.mode !== 'zen_practice' &&
+              activeRun.mode !== 'mistake_review' &&
               !(activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount) ? (
                 <>
                   <div className={`text-xs font-bold uppercase tracking-wider ${mutedCls}`}>
@@ -3026,11 +3329,34 @@ export default function App() {
               {lastSummary.accuracyPct < 75 &&
                 activeRun.mode !== 'zen_practice' &&
                 activeRun.mode !== 'trick_drill' &&
+                activeRun.mode !== 'mistake_review' &&
                 !(activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount) && (
                   <div className="text-xs font-semibold text-rose-500 mt-1">
                     {t.result.antiSpamPenalty}
                   </div>
                 )}
+
+              {lastDailyAttemptResult && activeRun.mode === 'daily_challenge' && (
+                <div
+                  data-testid="daily-result-summary"
+                  className={`mt-4 p-4 rounded-2xl border space-y-2 ${subCardCls}`}
+                >
+                  <div className="font-mono text-xl leading-tight tracking-wider">
+                    {patternToEmojiRows(lastDailyAttemptResult.pattern).map((row, idx) => (
+                      <div key={idx}>{row}</div>
+                    ))}
+                  </div>
+                  {lastDailyAttemptResult.rank && lastDailyAttemptResult.totalPlayers ? (
+                    <div className="text-xs font-bold text-indigo-500">
+                      {formatText(t.dailyChallenge.rankLine, {
+                        rank: lastDailyAttemptResult.rank,
+                        total: lastDailyAttemptResult.totalPlayers,
+                        pct: lastDailyAttemptResult.percentile ?? 100,
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
                 {lastSummary.questXpEarned > 0 &&
@@ -3077,33 +3403,139 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 mt-6">
+                {activeRun.mode === 'daily_challenge' && lastDailyAttemptResult ? (
+                  <button
+                    type="button"
+                    data-testid="result-share-daily-text-btn"
+                    onClick={async () => {
+                      hapticNav();
+                      const res = await shareDailyAttemptText(lastDailyAttemptResult, language);
+                      showToast(
+                        res === 'shared' ? t.dailyChallenge.sharedToast : t.dailyChallenge.copiedToast
+                      );
+                    }}
+                    className="tactile-press py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-emerald-800"
+                  >
+                    <Share2 className="w-4 h-4" aria-hidden="true" />
+                    {t.dailyChallenge.shareTextBtn}
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      hapticNav();
+                      handleReplayLastSession();
+                    }}
+                    className="tactile-press py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800"
+                  >
+                    <RotateCcw className="w-4 h-4" />{' '}
+                    {activeTrick
+                      ? t.result.replayTrick
+                      : activeDuel
+                      ? t.result.newDuel
+                      : activeRun.mode === 'mistake_review'
+                      ? formatText(t.mistakes.startReviewBtn, { count: mistakes.length || 1 })
+                      : t.result.playAgain}
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     hapticNav();
-                    handleReplayLastSession();
-                  }}
-                  className="tactile-press py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer border-b-4 border-indigo-800"
-                >
-                  <RotateCcw className="w-4 h-4" />{' '}
-                  {activeTrick
-                    ? t.result.replayTrick
-                    : activeDuel
-                    ? t.result.newDuel
-                    : t.result.playAgain}
-                </button>
-                <button
-                  onClick={() => {
-                    hapticNav();
-                    setScreen(activeTrick ? 'learn' : activeDuel ? 'challenges' : 'home');
+                    setScreen(
+                      activeTrick || activeRun.mode === 'mistake_review'
+                        ? 'learn'
+                        : activeDuel
+                        ? 'challenges'
+                        : 'home'
+                    );
                   }}
                   className={`tactile-press py-3.5 rounded-2xl font-bold text-sm border cursor-pointer ${pillInactive}`}
                 >
-                  {activeTrick
+                  {activeTrick || activeRun.mode === 'mistake_review'
                     ? t.result.toTrickLibrary
                     : activeDuel
                     ? t.result.toChallenges
                     : t.result.changeSettings}
                 </button>
+              </div>
+
+              {/* Action bar v2.5.0: Bagikan Kartu PNG & Latih Soal yang Salah */}
+              <div className="flex flex-wrap gap-2.5 mt-3">
+                {activeRun.mode !== 'zen_practice' &&
+                  activeRun.mode !== 'trick_drill' &&
+                  activeRun.mode !== 'mistake_review' &&
+                  !(activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount) && (
+                    <button
+                      type="button"
+                      data-testid="result-share-card-btn"
+                      disabled={sharingResultCard}
+                      onClick={async () => {
+                        if (sharingResultCard) return;
+                        hapticNav();
+                        setSharingResultCard(true);
+                        try {
+                          const edition = getDailyEditionNumber(
+                            lastDailyAttemptResult?.challengeDate ?? getWibDateKey()
+                          );
+                          const outcomeRes = await shareScoreCard({
+                            variant:
+                              activeRun.mode === 'daily_challenge' ? 'daily' : 'arena',
+                            score: lastSummary.finalPureScore,
+                            accuracyPct: lastSummary.accuracyPct,
+                            totalTimeMs: lastSummary.totalTimeMs,
+                            difficultyLabel:
+                              activeRun.mode === 'daily_challenge'
+                                ? 'Dasar → Insane'
+                                : t.difficulties[activeRun.difficulty].name,
+                            playerName: displayProfileName,
+                            modeLabel:
+                              activeRun.mode === 'daily_challenge'
+                                ? formatText(t.dailyChallenge.modeLabel, { edition })
+                                : t.modes[activeRun.mode] ?? activeRun.mode,
+                            lang: language,
+                            ...(lastDailyAttemptResult
+                              ? {
+                                  dailyEdition: edition,
+                                  dailyDate: lastDailyAttemptResult.challengeDate,
+                                  dailyPattern: lastDailyAttemptResult.pattern,
+                                  dailyStreak: Math.max(
+                                    1,
+                                    lastDailyAttemptResult.streak ?? dailyStreak ?? 1
+                                  ),
+                                }
+                              : {}),
+                          });
+                          showToast(
+                            outcomeRes === 'shared'
+                              ? t.scoreCard.sharedToast
+                              : t.scoreCard.downloadedToast
+                          );
+                        } catch {
+                          showToast(t.scoreCard.failedToast);
+                        } finally {
+                          setSharingResultCard(false);
+                        }
+                      }}
+                      className={`tactile-press flex-1 min-w-[140px] py-2.5 px-4 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${cardCls}`}
+                    >
+                      <ImageIcon className="w-4 h-4 text-indigo-500" aria-hidden="true" />
+                      {sharingResultCard ? t.scoreCard.rendering : t.scoreCard.shareCardBtn}
+                    </button>
+                  )}
+
+                {lastSummary.wrongOrSkippedCount > 0 && mistakes.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="result-review-mistakes-btn"
+                    onClick={() => {
+                      hapticNav();
+                      void handleStartMistakeReview();
+                    }}
+                    className="tactile-press flex-1 min-w-[170px] py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Target className="w-4 h-4" aria-hidden="true" />
+                    {formatText(t.mistakes.reviewBtn, { count: mistakes.length })}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -3249,9 +3681,11 @@ export default function App() {
           <LearnView
             darkMode={darkMode}
             sessions={recentSessions}
+            mistakes={mistakes}
             initialTrickId={deepLinkTrickId}
             onConsumeInitialTrick={() => setDeepLinkTrickId(null)}
             onStartTrickDrill={handleStartTrickDrill}
+            onStartMistakeReview={() => void handleStartMistakeReview()}
             onPracticeWeakOp={handlePracticeWeakOp}
             onGoToArena={() => setScreen('home')}
           />
@@ -3293,6 +3727,7 @@ export default function App() {
             onOpenCodeOrLink={(raw) => openChallengeInput(raw, { silentError: true })}
             onRefreshDuelHistory={() => void refreshDuelHistory()}
             onAcceptFriendDuel={handleAcceptFriendDuel}
+            onToast={showToast}
           />
         )}
 
@@ -3422,6 +3857,54 @@ export default function App() {
         {/* ================= SCREEN 8: USER PROFILE, HISTORY & SETTINGS ================= */}
         {screen === 'profile' && profile && (
           <div key="screen-profile" className="space-y-4 animate-screen-in">
+            {apkUpdateInfo?.hasUpdate && (
+              <div
+                data-testid="apk-update-banner"
+                className={`rounded-2xl border-2 p-4 flex flex-wrap items-center justify-between gap-3 ${
+                  darkMode
+                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <Download className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold">
+                      {formatText(t.apkUpdate.bannerTitle, {
+                        version: apkUpdateInfo.latestVersion,
+                      })}
+                    </div>
+                    <p className={`text-[11px] mt-0.5 line-clamp-2 ${mutedCls}`}>
+                      {apkUpdateInfo.notesSummary || t.apkUpdate.bannerSubDefault}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={apkUpdateInfo.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={hapticNav}
+                    className="tactile-press px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    {t.apkUpdate.updateNowBtn}
+                  </a>
+                  <button
+                    type="button"
+                    aria-label={t.apkUpdate.dismissAria}
+                    onClick={() => {
+                      hapticNav();
+                      dismissApkUpdateVersion(apkUpdateInfo.latestVersion);
+                      setApkUpdateInfo(null);
+                    }}
+                    className={`p-1.5 rounded-xl border cursor-pointer ${pillInactive}`}
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -3495,6 +3978,8 @@ export default function App() {
             </div>
 
             <DownloadApkCard darkMode={darkMode} />
+
+            <StatsVisualCard sessions={recentSessions} dailyAttempts={dailyAttempts} />
 
             <div className="grid grid-cols-2 gap-2">
               {(

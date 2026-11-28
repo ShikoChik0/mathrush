@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   Lightbulb,
 } from 'lucide-react';
-import type { LocalSessionRecord } from '../db/localDb';
+import type { LocalMistakeRecord, LocalSessionRecord } from '../db/localDb';
 import type { ConcreteOperation } from '../engine/mathrushEngine';
 import { generateCoachReport } from '../engine/aiCoach';
 import {
@@ -29,9 +29,11 @@ import { hapticNav } from '../services/hapticService';
 interface LearnViewProps {
   darkMode: boolean;
   sessions: LocalSessionRecord[];
+  mistakes: LocalMistakeRecord[];
   initialTrickId?: string | null;
   onConsumeInitialTrick?: () => void;
   onStartTrickDrill: (trick: MathTrick) => void;
+  onStartMistakeReview: () => void;
   onPracticeWeakOp: (op: ConcreteOperation) => void;
   onGoToArena: () => void;
 }
@@ -39,9 +41,11 @@ interface LearnViewProps {
 export function LearnView({
   darkMode: darkModeProp,
   sessions,
+  mistakes,
   initialTrickId,
   onConsumeInitialTrick,
   onStartTrickDrill,
+  onStartMistakeReview,
   onPracticeWeakOp,
   onGoToArena,
 }: LearnViewProps) {
@@ -266,6 +270,48 @@ export function LearnView({
                   </div>
                 )}
               </>
+            )}
+          </div>
+
+          {/* Bank Kesalahan (Mistake Review) */}
+          <div
+            data-testid="learn-mistake-bank"
+            className={`rounded-3xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  mistakes.length > 0
+                    ? 'bg-rose-500 text-white'
+                    : darkMode
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-emerald-100 text-emerald-700'
+                }`}
+              >
+                <Target className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm sm:text-base">{t.mistakes.bankTitle}</h3>
+                <p className={`text-xs mt-0.5 leading-relaxed ${mutedCls}`}>
+                  {mistakes.length > 0
+                    ? formatText(t.mistakes.bankSubCount, { count: mistakes.length })
+                    : t.mistakes.bankSubEmpty}
+                </p>
+              </div>
+            </div>
+            {mistakes.length > 0 && (
+              <button
+                type="button"
+                data-testid="learn-start-mistake-review"
+                onClick={() => {
+                  hapticNav();
+                  onStartMistakeReview();
+                }}
+                className="tactile-press px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer border-b-4 border-rose-800"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" aria-hidden="true" />
+                {formatText(t.mistakes.startReviewBtn, { count: mistakes.length })}
+              </button>
             )}
           </div>
 

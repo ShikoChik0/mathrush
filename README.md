@@ -14,7 +14,7 @@
       <img src="https://img.shields.io/badge/Live_Demo-mathrush.nekos.my.id-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
     </a>
     <a href="https://github.com/shikochik0/mathrush/releases/latest">
-      <img src="https://img.shields.io/badge/Download_APK-Android_v2.4.1-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download APK Android v2.4.1" />
+      <img src="https://img.shields.io/badge/Download_APK-Android_v2.5.0-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download APK Android v2.5.0" />
     </a>
     <img src="https://img.shields.io/badge/PWA-Offline_Ready-F59E0B?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Offline Ready" />
     <a href="https://github.com/shikochik0/mathrush/blob/main/LICENSE">
@@ -38,35 +38,40 @@
   <p>
     <a href="https://mathrush.nekos.my.id"><strong>🌐 Play on Web</strong></a> ·
     <a href="https://github.com/shikochik0/mathrush/releases/latest"><strong>📱 Download Android APK</strong></a> ·
-    <a href="#-core-features-v241">Features</a> ·
+    <a href="#-core-features-v250">Features</a> ·
     <a href="#-android-apk-installation--security-note">Android APK</a> ·
     <a href="#-feedback-bug-reports--contributions">Contribute</a> ·
-    <a href="#-developer--support">Support</a>
+    <a href="#-tech-stack-legal-developer--support">Support</a>
   </p>
 </div>
 
 ---
 
-## ✨ Core Features (`v2.4.1`)
+## ✨ Core Features (`v2.5.0`)
 
 | Feature | Description |
 | :--- | :--- |
-| **🎮 3 Game Modes** | **Timed Mode** (`15s / 30s / 60s / 120s`), **Sprint Mode** (`10 / 25 / 50` questions race), and **Zen Practice** (customizable timer with zero score pressure). |
+| **📅 Global Daily Challenge** | Daily 15-question progressive challenge (Easy → Insane) synced to a deterministic `UTC+7` (WIB) seed worldwide, strictly 1 attempt/day, daily streak tracking, cloud percentile, and spoiler-free Wordle-style emoji grid sharing (`🟩🟨🟥`). |
+| **🎮 3 Classic Modes + Custom Zen** | **Timed Mode** (`15s / 30s / 60s / 120s`), **Sprint Mode** (`10 / 25 / 50` questions race), and **Zen Practice** with customizable basic operations (`+`, `−`, `×`, `÷`). |
+| **🔁 Mistake Bank Review** | Automatically saves up to 30 recent missed/skipped questions offline, links matching Quick Tricks, and lets you drill mistakes until solved. |
+| **📊 Visual Stats & 12-Week Heatmap** | Pure SVG 84-day GitHub-style calendar heatmap with interactive day details and per-operation (`+ − × ÷`) accuracy & average-time bars in Profile. |
+| **🖼️ 1080×1350 PNG Score Cards** | Zero-dependency HTML5 Canvas score posters with Daily grid tiles and Live Duel result banners saved cleanly via `@capacitor/filesystem` + Native Share Sheet or web PNG download. |
 | **🔥 4 Difficulty Tiers** | **Basic (1x)**, **Medium (3x)**, **Hard (8x)**, and **Insane (20x)** covering exponents (`xʸ`), square roots (`√`), percentages (`%`), modulo, and 2-decimal division (`8.33`). |
 | **🌐 Bilingual (`EN / ID`)** | Zero-dependency `0 ms` localization with automatic device language & timezone detection plus Last-Write-Wins cloud-synced preferences across Web & Android. |
 | **🎨 System-Synced Theme** | Automatic `System / Light / Dark` theme synchronized in real time with your OS preference, browser `theme-color`, and Android native `StatusBar`. |
-| **⚔️ Live 1v1 Asynchronous Duels** | Create live duel rooms (**Supabase Realtime**) via shareable links (`/?c=...`) with **100% identical twin seeded questions**, real-time score updates, and Android **Native Share Sheet** integration. |
-| **📳 3-Level Haptic Feedback** | Configurable tactile feedback (`Full / Gameplay Only / Off`) via `@capacitor/haptics` and Web Vibration fallback for UI navigation, right/wrong cues, countdowns, combos (`5/10/20`), quest claims, and duel wins. |
+| **⚔️ Live 1v1 Asynchronous Duels** | Create live duel rooms (**Supabase Realtime**) via shareable links (`/?c=...`) with **100% identical twin seeded questions**, real-time score updates, PNG score cards, and Android **Native Share Sheet** integration. |
+| **📳 3-Level Haptic Feedback** | Configurable tactile feedback (`Full / Gameplay Only / Off`) via `@capacitor/haptics` and Web Vibration fallback for UI navigation, right/wrong cues, countdowns, combos (`5/10/20`), quest claims, Daily shares, and duel wins. |
 | **🔔 Smart Anti-Spam Notifications** | Hybrid Android local notifications (`@capacitor/local-notifications`, battery-safe inexact scheduling) + Supabase Web Push VAPID (`Service Worker` + Edge Functions) featuring `21:30–07:30` quiet hours, auto-skip if played today, auto-taper backoff, AI Coach tips, and Live Duel alerts. |
 | **🧠 Smart Telemetry AI Coach** | Evaluates per-question response timing (ms) across your rolling last 30 sessions **100% locally & offline** to pinpoint weak operations, measure speed trends, and recommend targeted drills. |
 | **📚 14+ Interactive Quick Tricks** | Categorized mental math guides (**Basic, Intermediate, Advanced, Insane**) complete with visual step-by-step breakdowns and 5-question practice drills. |
+| **📱 In-App APK Update Checker** | Silent GitHub Releases check (at most once every 24h) inside the Android APK showing a non-intrusive update banner when a newer release ships. |
 | **🏆 Global Top 10 & Anti-Cheat** | Server-verified ranked leaderboards, daily/weekly WIB quests with device clock-tampering checks, and **100% Offline-First PWA & Android APK** persistence via IndexedDB (Dexie.js). |
 
 ---
 
 ## 📱 Android APK Installation & Security Note
 
-1. Download **`MathRush-v2.4.1-android.apk`** from [**Latest GitHub Releases**](https://github.com/shikochik0/mathrush/releases/latest).
+1. Download **`MathRush-v2.5.0-android.apk`** from [**Latest GitHub Releases**](https://github.com/shikochik0/mathrush/releases/latest).
 2. Open the `.apk` file on your Android device and allow **Install unknown apps** when prompted.
 3. Supports **Native Google Sign-In**, **100% offline gameplay & storage**, tactile haptics, smart local reminders, and seamless in-place upgrades without losing local history.
 
@@ -92,14 +97,15 @@ mathrush/
 ├── supabase/               # SQL migrations, pg_cron schedule, & Web Push Edge Functions
 ├── scripts/                # Automated PNG icon & OG banner generator script
 ├── src/
-│   ├── components/         # WelcomeGate, LearnView, ChallengesView, DuelRoomView, PreferencesCard, AudioHapticCard, NotificationsCard, ProfileFooter, UserAvatar, DownloadApkCard
+│   ├── components/         # DailyChallengeCard, StatsVisualCard, LearnView, ChallengesView, DuelRoomView, PreferencesCard, AudioHapticCard, NotificationsCard, ProfileFooter, UserAvatar, DownloadApkCard, WelcomeGate
+│   ├── config/             # Canonical app version constant (appVersion.ts)
 │   ├── data/               # 14+ bilingual tricks (EN/ID) & dynamic drill generators
-│   ├── db/                 # Dexie.js IndexedDB schema, rolling-30 store, & WIB quest helpers
+│   ├── db/                 # Dexie.js IndexedDB schema (sessions, dailyAttempts, mistakes, & WIB quest helpers)
 │   ├── engine/             # Math engine, seeded RNG, AI Coach, Web Audio SFX, & profanity filter
 │   ├── i18n/               # Type-safe dictionaries (id.ts, en.ts), errorMapper.ts, & AppPreferencesContext
 │   ├── lib/                # Supabase client initialization
 │   ├── pages/              # Privacy Policy (/privacy) & Terms of Service (/terms)
-│   └── services/           # Cloud sync, OAuth & native Google Sign-In, duel room, haptics, notifications, & preferences
+│   └── services/           # Daily Challenge, Mistake Bank, PNG Score Card, APK Update Checker, cloud sync, OAuth & native Google Sign-In, duel room, haptics, notifications, & preferences
 ├── .env.example            # Environment variable template (Supabase, Google Client ID, & VAPID Public Key)
 ├── capacitor.config.ts     # Capacitor Android config (App ID, HTTPS scheme, & StatusBar)
 ├── index.html              # SEO meta tags, Open Graph, Twitter Card, & viewport-fit safe area

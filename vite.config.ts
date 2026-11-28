@@ -42,5 +42,41 @@ export default defineConfig(({ mode }) => {
           ]
         : []),
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-supabase',
+                test: /node_modules[\\/]@supabase[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-dexie',
+                test: /node_modules[\\/]dexie[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-ui-capacitor',
+                test: /node_modules[\\/](lucide-react|@capacitor|@capgo)[\\/]/,
+                priority: 15,
+              },
+              {
+                name: 'tricks-data',
+                test: /[\\/]src[\\/]data[\\/]trickLibrary/,
+                minSize: 0,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
   };
 });

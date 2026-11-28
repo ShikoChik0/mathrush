@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Difficulty, GameMode, QuestionLog } from '../engine/mathrushEngine';
+import type { ConcreteOperation, Difficulty, GameMode, QuestionLog } from '../engine/mathrushEngine';
 
 export interface LocalProfile {
     id: number; // Selalu 1 (singleton di perangkat)
@@ -49,6 +49,40 @@ export interface LocalQuestState {
     claimedCloud: boolean;
 }
 
+export interface LocalDailyAttempt {
+    challengeDate: string; // Format YYYY-MM-DD (WIB UTC+7)
+    score: number;
+    correctCount: number;
+    totalQuestions: number;
+    elapsedMs: number;
+    pattern: string; // 15 chars G/Y/R
+    logs: QuestionLog[];
+    bonusXp: number;
+    rank?: number | null;
+    totalPlayers?: number | null;
+    percentile?: number | null;
+    streak?: number | null;
+    syncedCloud: boolean;
+    createdAt: number;
+}
+
+export interface LocalMistakeRecord {
+    id?: number;
+    questionKey: string;
+    questionText: string;
+    answer: string;
+    a: number;
+    b: number;
+    numericAnswer: number;
+    isDecimal: boolean;
+    userAnswer: string;
+    op: ConcreteOperation;
+    difficulty: Difficulty;
+    trickId: string | null;
+    createdAt: number;
+    wrongCount: number;
+}
+
 export interface QuestDefinition {
     id: 'd_games' | 'd_accuracy' | 'd_fast' | 'w_insane' | 'w_score';
     type: 'daily' | 'weekly';
@@ -69,12 +103,16 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
 // HELPER ZONA WAKTU WIB (UTC+7) — SAMA PERSIS DENGAN SQL POSTGRES
 // ==========================================
 
-export function getWibDailyKey(nowMs: number = Date.now()): string {
+export function getWibDateKey(nowMs: number = Date.now()): string {
     const wib = new Date(nowMs + 7 * 3600 * 1000);
     const y = wib.getUTCFullYear();
     const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
     const d = String(wib.getUTCDate()).padStart(2, '0');
-    return `daily_${y}-${m}-${d}`;
+    return `${y}-${m}-${d}`;
+}
+
+export function getWibDailyKey(nowMs: number = Date.now()): string {
+    return `daily_${getWibDateKey(nowMs)}`;
 }
 
 export function getWibWeeklyKey(nowMs: number = Date.now()): string {
@@ -130,6 +168,8 @@ class MathRushLocalDB extends Dexie {
     sessions!: EntityTable<LocalSessionRecord, 'id'>;
     pendingSync!: EntityTable<PendingSyncSession, 'id'>;
     quests!: EntityTable<LocalQuestState, 'id'>;
+    dailyAttempts!: EntityTable<LocalDailyAttempt, 'challengeDate'>;
+    mistakes!: EntityTable<LocalMistakeRecord, 'id'>;
 
     constructor() {
         super('MathRushDB_v1');
@@ -138,6 +178,14 @@ class MathRushLocalDB extends Dexie {
             sessions: '++id, playedAt, modeKey, difficulty',
             pendingSync: '++id, createdAt',
             quests: 'id, periodKey, questId',
+        });
+        this.version(2).stores({
+            profiles: 'id',
+            sessions: '++id, playedAt, modeKey, difficulty',
+            pendingSync: '++id, createdAt',
+            quests: 'id, periodKey, questId',
+            dailyAttempts: 'challengeDate, syncedCloud, createdAt',
+            mistakes: '++id, &questionKey, op, trickId, createdAt',
         });
     }
 }
@@ -206,6 +254,8 @@ export async function clearAllLocalData(): Promise<LocalProfile> {
         localDb.sessions.clear(),
         localDb.pendingSync.clear(),
         localDb.quests.clear(),
+        localDb.dailyAttempts.clear(),
+        localDb.mistakes.clear(),
     ]);
     const fresh = { ...DEFAULT_GUEST_PROFILE, lastKnownTimestamp: Date.now() };
     await localDb.profiles.put(fresh);

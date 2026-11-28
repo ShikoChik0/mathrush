@@ -13,6 +13,7 @@ import {
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
 import type { TranslationDictionary } from '../i18n/id';
 import { hapticNav, hapticSuccess } from '../services/hapticService';
+import { shareScoreCard } from '../services/scoreCardService';
 
 interface DuelRoomViewProps {
   initialRoom: DuelRoom;
@@ -21,6 +22,7 @@ interface DuelRoomViewProps {
   darkMode?: boolean;
   onStartPlay: (room: DuelRoom) => void;
   onRoomUpdated?: (room: DuelRoom) => void;
+  onToast?: (msg: string) => void;
   onClose: () => void;
 }
 
@@ -91,6 +93,7 @@ export function DuelRoomView({
   darkMode: darkModeProp,
   onStartPlay,
   onRoomUpdated,
+  onToast,
   onClose,
 }: DuelRoomViewProps) {
   const { language, darkMode: ctxDark, t, formatText } = useAppPreferences();
@@ -100,6 +103,7 @@ export function DuelRoomView({
   const [copied, setCopied] = useState(false);
   const [joining, setJoining] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [sharingCard, setSharingCard] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Sinkronkan jika parent mengirim data room terbaru (misal selesai submit skor)
@@ -277,6 +281,42 @@ export function DuelRoomView({
     void handleCopyLink();
   };
 
+  const handleShareDuelCard = async () => {
+    if (sharingCard) return;
+    hapticNav();
+    setSharingCard(true);
+    try {
+      const outcomeRes = await shareScoreCard({
+        variant: outcome === 'win' ? 'duel_win' : 'duel_finish',
+        score: leftPlayer.score ?? 0,
+        accuracyPct:
+          room.mode === 'sprint'
+            ? Math.round(((leftPlayer.correct ?? 0) / Math.max(1, room.target_value)) * 100)
+            : 100,
+        totalTimeMs: leftPlayer.timeMs ?? 1000,
+        difficultyLabel: getDifficultyLabel(room.difficulty, t),
+        playerName: leftPlayer.name,
+        modeLabel: `Room #${room.code}`,
+        lang: language,
+        duelCode: room.code,
+        duelOpponentName: rightPlayer.name,
+        ...(room.mode === 'time'
+          ? {
+              stat1Override: {
+                label: t.common.correctWord,
+                value: String(leftPlayer.correct ?? 0),
+              },
+            }
+          : {}),
+      });
+      onToast?.(outcomeRes === 'shared' ? t.scoreCard.sharedToast : t.scoreCard.downloadedToast);
+    } catch {
+      onToast?.(t.scoreCard.failedToast);
+    } finally {
+      setSharingCard(false);
+    }
+  };
+
   const handleManualRefresh = async () => {
     setRefreshing(true);
     setErrorMsg(null);
@@ -428,6 +468,20 @@ export function DuelRoomView({
               <p className="text-base font-extrabold">{t.duelRoom.bannerDrawTitle}</p>
               <p className="mt-0.5 text-xs opacity-85">{t.duelRoom.bannerDrawDesc}</p>
             </>
+          )}
+
+          {bothFinished && !isSpectator && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                data-testid="duel-share-card-btn"
+                disabled={sharingCard}
+                onClick={() => void handleShareDuelCard()}
+                className="tactile-press rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-4 py-2 text-xs font-extrabold text-white shadow-xs cursor-pointer"
+              >
+                {sharingCard ? t.scoreCard.rendering : t.scoreCard.shareCardBtn}
+              </button>
+            </div>
           )}
         </div>
       )}
