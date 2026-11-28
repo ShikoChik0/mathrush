@@ -2182,7 +2182,7 @@ export default function App() {
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 <span className="tabular-nums">Lv.{levelInfo.level}</span>
                 <span className="hidden lg:inline opacity-50">·</span>
-                <span className="hidden lg:inline max-w-[90px] truncate">{displayHeaderName}</span>
+                <span className="hidden lg:inline max-w-22.5 truncate">{displayHeaderName}</span>
               </button>
 
               <button
@@ -3515,7 +3515,7 @@ export default function App() {
                           setSharingResultCard(false);
                         }
                       }}
-                      className={`tactile-press flex-1 min-w-[140px] py-2.5 px-4 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${cardCls}`}
+                      className={`tactile-press flex-1 min-w-35 py-2.5 px-4 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${cardCls}`}
                     >
                       <ImageIcon className="w-4 h-4 text-indigo-500" aria-hidden="true" />
                       {sharingResultCard ? t.scoreCard.rendering : t.scoreCard.shareCardBtn}
@@ -3530,7 +3530,7 @@ export default function App() {
                       hapticNav();
                       void handleStartMistakeReview();
                     }}
-                    className="tactile-press flex-1 min-w-[170px] py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="tactile-press flex-1 min-w-42.5 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Target className="w-4 h-4" aria-hidden="true" />
                     {formatText(t.mistakes.reviewBtn, { count: mistakes.length })}
