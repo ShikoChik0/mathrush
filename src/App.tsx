@@ -103,6 +103,7 @@ import { DownloadApkCard } from './components/DownloadApkCard';
 import { PreferencesCard } from './components/PreferencesCard';
 import { AudioHapticCard } from './components/AudioHapticCard';
 import { NotificationsCard } from './components/NotificationsCard';
+import { ProfileFooter } from './components/ProfileFooter';
 import { useAppPreferences } from './i18n/AppPreferencesContext';
 import { hapticNav, hapticCountdown, hapticSuccess } from './services/hapticService';
 import {
@@ -3669,6 +3670,8 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            <ProfileFooter />
           </div>
         )}
       </main>

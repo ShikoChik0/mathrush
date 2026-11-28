@@ -67,6 +67,9 @@ const ogSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"
 
   <rect x="782" y="468" width="224" height="52" rx="16" fill="#1E293B" stroke="#475569" stroke-width="2"/>
   <text x="894" y="502" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#A5B4FC">Global Top 10</text>
+
+  <!-- Subtle bottom-right attribution -->
+  <text x="1116" y="592" text-anchor="end" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#94A3B8" fill-opacity="0.72">by nekos dev</text>
 </svg>`;
 
 async function run() {

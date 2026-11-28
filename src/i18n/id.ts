@@ -443,6 +443,15 @@ export const id = {
     usernameTooShort: 'Nama pengguna minimal 3 karakter.',
     profanityError: 'Nama atau Bio mengandung kata yang tidak diizinkan.',
     invalidInput: 'Input tidak valid.',
+    footer: {
+      builtByPrefix: 'Dibuat oleh',
+      linksNavAria: 'Tautan informasi dan dukungan MathRush',
+      githubLabel: 'GitHub',
+      reportBugLabel: 'Lapor Bug',
+      supportLabel: 'Dukung',
+      privacyLabel: 'Privasi',
+      termsLabel: 'Ketentuan',
+    },
   },
   toasts: {
     backOnlineSynced: 'Kembali online — data berhasil disinkronkan.',

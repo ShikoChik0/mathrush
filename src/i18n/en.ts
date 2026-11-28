@@ -445,6 +445,15 @@ export const en: TranslationDictionary = {
     usernameTooShort: 'Display name must be at least 3 characters.',
     profanityError: 'Display name or bio contains prohibited words.',
     invalidInput: 'Invalid input.',
+    footer: {
+      builtByPrefix: 'Built by',
+      linksNavAria: 'MathRush project and legal links',
+      githubLabel: 'GitHub',
+      reportBugLabel: 'Report Bug',
+      supportLabel: 'Support',
+      privacyLabel: 'Privacy',
+      termsLabel: 'Terms',
+    },
   },
   toasts: {
     backOnlineSynced: 'Back online — your data has been synced.',
