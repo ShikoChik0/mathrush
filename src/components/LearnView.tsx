@@ -116,9 +116,8 @@ export function LearnView({
             hapticNav();
             setSubTab('coach');
           }}
-          className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${
-            subTab === 'coach' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
-          }`}
+          className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${subTab === 'coach' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+            }`}
         >
           <Brain className="w-4 h-4" /> {t.learn.tabCoach}
         </button>
@@ -128,9 +127,8 @@ export function LearnView({
             hapticNav();
             setSubTab('tricks');
           }}
-          className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${
-            subTab === 'tricks' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
-          }`}
+          className={`tactile-press py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-2 cursor-pointer ${subTab === 'tricks' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : pillInactive
+            }`}
         >
           <BookOpen className="w-4 h-4" />{' '}
           {formatText(t.learn.tabTricks, { count: MATH_TRICKS.length })}
@@ -154,15 +152,14 @@ export function LearnView({
                     </span>
                     {report.speedTrendPct !== null && (
                       <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full ${
-                          report.speedTrendPct >= 0
-                            ? darkMode
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-emerald-100 text-emerald-700'
-                            : darkMode
+                        className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full ${report.speedTrendPct >= 0
+                          ? darkMode
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-emerald-100 text-emerald-700'
+                          : darkMode
                             ? 'bg-rose-500/20 text-rose-300'
                             : 'bg-rose-100 text-rose-700'
-                        }`}
+                          }`}
                       >
                         {report.speedTrendPct >= 0 ? (
                           <TrendingUp className="w-3 h-3" />
@@ -236,11 +233,10 @@ export function LearnView({
                 {/* Tombol Aksi Langsung untuk Operasi Terlemah */}
                 {report.weakestOp && (
                   <div
-                    className={`mt-4 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      darkMode
-                        ? 'bg-rose-500/10 border-rose-500/30'
-                        : 'bg-rose-50/80 border-rose-200'
-                    }`}
+                    className={`mt-4 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${darkMode
+                      ? 'bg-rose-500/10 border-rose-500/30'
+                      : 'bg-rose-50/80 border-rose-200'
+                      }`}
                   >
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
@@ -280,13 +276,12 @@ export function LearnView({
           >
             <div className="flex items-start gap-3">
               <div
-                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                  mistakes.length > 0
-                    ? 'bg-rose-500 text-white'
-                    : darkMode
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${mistakes.length > 0
+                  ? 'bg-rose-500 text-white'
+                  : darkMode
                     ? 'bg-emerald-500/20 text-emerald-300'
                     : 'bg-emerald-100 text-emerald-700'
-                }`}
+                  }`}
               >
                 <Target className="w-5 h-5" aria-hidden="true" />
               </div>
@@ -334,20 +329,18 @@ export function LearnView({
                           <span>{st.label}</span>
                           {isWeak && (
                             <span
-                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                                darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
-                              }`}
+                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
+                                }`}
                             >
                               {t.learn.needsPractice}
                             </span>
                           )}
                           {isStrong && (
                             <span
-                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                                darkMode
-                                  ? 'bg-emerald-500/20 text-emerald-300'
-                                  : 'bg-emerald-100 text-emerald-700'
-                              }`}
+                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${darkMode
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-emerald-100 text-emerald-700'
+                                }`}
                             >
                               {t.learn.strongest}
                             </span>
@@ -359,14 +352,12 @@ export function LearnView({
                         </div>
                       </div>
                       <div
-                        className={`h-2 w-full rounded-full overflow-hidden ${
-                          darkMode ? 'bg-slate-800' : 'bg-slate-200'
-                        }`}
+                        className={`h-2 w-full rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'
+                          }`}
                       >
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            isWeak ? 'bg-rose-500' : isStrong ? 'bg-emerald-500' : 'bg-indigo-500'
-                          }`}
+                          className={`h-full rounded-full transition-all duration-500 ${isWeak ? 'bg-rose-500' : isStrong ? 'bg-emerald-500' : 'bg-indigo-500'
+                            }`}
                           style={{ width: `${widthPct}%` }}
                         />
                       </div>
@@ -404,9 +395,8 @@ export function LearnView({
                   >
                     <div>
                       <span
-                        className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full mb-2 ${
-                          darkMode ? cat.darkBadge : cat.lightBadge
-                        }`}
+                        className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full mb-2 ${darkMode ? cat.darkBadge : cat.lightBadge
+                          }`}
                       >
                         {cat.label[language]} · {trick.speedGain[language]}
                       </span>
@@ -434,9 +424,8 @@ export function LearnView({
 
             {/* Tips Cepat */}
             <div
-              className={`mt-4 pt-4 border-t space-y-2 ${
-                darkMode ? 'border-slate-800' : 'border-slate-200/80'
-              }`}
+              className={`mt-4 pt-4 border-t space-y-2 ${darkMode ? 'border-slate-800' : 'border-slate-200/80'
+                }`}
             >
               {report.dailyTips.map((tip, i) => (
                 <div key={i} className={`flex items-start gap-2 text-xs leading-relaxed ${mutedCls}`}>
@@ -468,9 +457,8 @@ export function LearnView({
                   hapticNav();
                   setSelectedCat('all');
                 }}
-                className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                  selectedCat === 'all' ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
-                }`}
+                className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${selectedCat === 'all' ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                  }`}
               >
                 {formatText(t.learn.allCategories, { count: MATH_TRICKS.length })}
               </button>
@@ -485,11 +473,10 @@ export function LearnView({
                       hapticNav();
                       setSelectedCat(catKey);
                     }}
-                    className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                      selectedCat === catKey
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : pillInactive
-                    }`}
+                    className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${selectedCat === catKey
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : pillInactive
+                      }`}
                   >
                     {meta.label[language]} ({count})
                   </button>
@@ -510,9 +497,8 @@ export function LearnView({
                   <div
                     key={trick.id}
                     id={`trick-card-${trick.id}`}
-                    className={`rounded-2xl border transition-all overflow-hidden ${subCardCls} ${
-                      isOpen ? (darkMode ? 'border-indigo-500/50' : 'border-indigo-300') : ''
-                    }`}
+                    className={`rounded-2xl border transition-all overflow-hidden ${subCardCls} ${isOpen ? (darkMode ? 'border-indigo-500/50' : 'border-indigo-300') : ''
+                      }`}
                   >
                     <button
                       type="button"
@@ -525,9 +511,8 @@ export function LearnView({
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <span
-                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                              darkMode ? cat.darkBadge : cat.lightBadge
-                            }`}
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${darkMode ? cat.darkBadge : cat.lightBadge
+                              }`}
                           >
                             {cat.label[language]} · {cat.sub[language]}
                           </span>
@@ -549,9 +534,8 @@ export function LearnView({
 
                     {isOpen && (
                       <div
-                        className={`px-4 pb-4 pt-2 border-t space-y-4 animate-screen-in ${
-                          darkMode ? 'border-slate-800' : 'border-slate-200/80'
-                        }`}
+                        className={`px-4 pb-4 pt-2 border-t space-y-4 animate-screen-in ${darkMode ? 'border-slate-800' : 'border-slate-200/80'
+                          }`}
                       >
                         {/* Langkah-langkah */}
                         <ol className="space-y-2">
@@ -570,11 +554,10 @@ export function LearnView({
 
                         {/* Kotak Contoh Visual */}
                         <div
-                          className={`p-3.5 rounded-2xl border ${
-                            darkMode
-                              ? 'bg-indigo-500/10 border-indigo-500/30'
-                              : 'bg-indigo-50/80 border-indigo-200'
-                          }`}
+                          className={`p-3.5 rounded-2xl border ${darkMode
+                            ? 'bg-indigo-500/10 border-indigo-500/30'
+                            : 'bg-indigo-50/80 border-indigo-200'
+                            }`}
                         >
                           <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-500 mb-1">
                             {t.learn.exampleTitle}

@@ -75,53 +75,48 @@ export function DailyChallengeCard({
   return (
     <section
       data-testid="daily-challenge-card"
-      className={`stagger-1 rounded-3xl border-2 p-4 sm:p-5 space-y-3.5 transition-colors ${
-        attempt
-          ? darkMode
-            ? 'bg-emerald-950/25 border-emerald-500/40'
-            : 'bg-emerald-50/70 border-emerald-300'
-          : darkMode
+      className={`stagger-1 rounded-3xl border-2 p-4 sm:p-5 space-y-3.5 transition-colors ${attempt
+        ? darkMode
+          ? 'bg-emerald-950/25 border-emerald-500/40'
+          : 'bg-emerald-50/70 border-emerald-300'
+        : darkMode
           ? 'bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-900 border-indigo-500/50'
           : 'bg-gradient-to-br from-indigo-50 via-white to-violet-50 border-indigo-300 shadow-xs'
-      }`}
+        }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="flex items-start gap-3 min-w-0">
           <div
-            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-xs ${
-              attempt ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
-            }`}
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-xs ${attempt ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
+              }`}
           >
             <CalendarCheck2 className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className={`text-[11px] font-extrabold uppercase tracking-wider ${
-                  attempt ? 'text-emerald-500' : 'text-indigo-500'
-                }`}
+                className={`text-[11px] font-extrabold uppercase tracking-wider ${attempt ? 'text-emerald-500' : 'text-indigo-500'
+                  }`}
               >
                 {t.dailyChallenge.badge}
               </span>
               <span
                 data-testid="daily-status-badge"
-                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                  attempt
-                    ? darkMode
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-emerald-100 text-emerald-700'
-                    : darkMode
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${attempt
+                  ? darkMode
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-emerald-100 text-emerald-700'
+                  : darkMode
                     ? 'bg-amber-500/20 text-amber-300'
                     : 'bg-amber-100 text-amber-800'
-                }`}
+                  }`}
               >
                 {attempt ? t.dailyChallenge.statusDone : t.dailyChallenge.statusPending}
               </span>
               {streak > 0 && (
                 <span
-                  className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                    darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-100 text-orange-700'
-                  }`}
+                  className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full ${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-100 text-orange-700'
+                    }`}
                 >
                   <Flame className="w-3 h-3" aria-hidden="true" />
                   {formatText(t.dailyChallenge.streakLabel, { streak })}

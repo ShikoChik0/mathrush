@@ -93,7 +93,7 @@ export async function loginWithGoogle(): Promise<void> {
 export async function logoutAndClearLocal(): Promise<LocalProfile> {
   await unsubscribeWebPush();
   if (Capacitor.isNativePlatform()) {
-    await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+    await SocialLogin.logout({ provider: 'google' }).catch(() => { });
   }
   if (supabase) {
     await supabase.auth.signOut();
@@ -121,9 +121,9 @@ export async function deleteCloudAccountAndLocal(): Promise<LocalProfile> {
     throw new Error(translateErrorMessage(error.message, lang));
   }
   if (Capacitor.isNativePlatform()) {
-    await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+    await SocialLogin.logout({ provider: 'google' }).catch(() => { });
   }
-  await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
   clearPreferencesDirtyOnLogout();
   clearNotificationStateOnLogout();
   return clearAllLocalData();

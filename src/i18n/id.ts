@@ -664,7 +664,7 @@ export const id = {
 export type DeepString<T> = T extends string
   ? string
   : T extends readonly (infer U)[]
-    ? readonly DeepString<U>[]
-    : { readonly [K in keyof T]: DeepString<T[K]> };
+  ? readonly DeepString<U>[]
+  : { readonly [K in keyof T]: DeepString<T[K]> };
 
 export type TranslationDictionary = DeepString<typeof id>;

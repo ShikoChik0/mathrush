@@ -49,11 +49,10 @@ export function PreferencesCard() {
                   hapticNav();
                   setTheme(opt.value);
                 }}
-                className={`tactile-press py-2.5 px-2.5 rounded-xl border text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer transition ${
-                  active
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : inactiveCls
-                }`}
+                className={`tactile-press py-2.5 px-2.5 rounded-xl border text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer transition ${active
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : inactiveCls
+                  }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{opt.label}</span>
@@ -82,20 +81,18 @@ export function PreferencesCard() {
                   hapticNav();
                   setLanguage(opt.value);
                 }}
-                className={`tactile-press py-2.5 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition ${
-                  active
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : inactiveCls
-                }`}
+                className={`tactile-press py-2.5 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition ${active
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : inactiveCls
+                  }`}
               >
                 <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tracking-wider ${
-                    active
-                      ? 'bg-white/20 text-white'
-                      : darkMode
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tracking-wider ${active
+                    ? 'bg-white/20 text-white'
+                    : darkMode
                       ? 'bg-slate-800 text-slate-300'
                       : 'bg-slate-200/80 text-slate-700'
-                  }`}
+                    }`}
                 >
                   {opt.badge}
                 </span>

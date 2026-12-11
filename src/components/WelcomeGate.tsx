@@ -46,9 +46,8 @@ export function WelcomeGate({
           <div
             role="group"
             aria-label={t.preferences.languageLabel}
-            className={`inline-flex rounded-xl border p-0.5 text-xs font-extrabold ${
-              darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-            }`}
+            className={`inline-flex rounded-xl border p-0.5 text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+              }`}
           >
             <button
               type="button"
@@ -58,13 +57,12 @@ export function WelcomeGate({
                 hapticNav();
                 setLanguage('id');
               }}
-              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                language === 'id'
-                  ? 'bg-indigo-600 text-white'
-                  : darkMode
+              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${language === 'id'
+                ? 'bg-indigo-600 text-white'
+                : darkMode
                   ? 'text-slate-400 hover:text-slate-200'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               ID
             </button>
@@ -76,13 +74,12 @@ export function WelcomeGate({
                 hapticNav();
                 setLanguage('en');
               }}
-              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                language === 'en'
-                  ? 'bg-indigo-600 text-white'
-                  : darkMode
+              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${language === 'en'
+                ? 'bg-indigo-600 text-white'
+                : darkMode
                   ? 'text-slate-400 hover:text-slate-200'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               EN
             </button>
@@ -108,11 +105,10 @@ export function WelcomeGate({
         {/* Banner Khusus jika datang dari Link Tantangan Teman */}
         {(pendingLiveRoom || pendingChallenge) && (
           <div
-            className={`rounded-2xl border-2 p-4 text-center space-y-1 ${
-              darkMode
-                ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-                : 'bg-amber-50 border-amber-300 text-amber-900'
-            }`}
+            className={`rounded-2xl border-2 p-4 text-center space-y-1 ${darkMode
+              ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+              : 'bg-amber-50 border-amber-300 text-amber-900'
+              }`}
           >
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-600">
               <Swords className="w-4 h-4" aria-hidden="true" /> {t.welcome.incomingTitle}
@@ -151,11 +147,10 @@ export function WelcomeGate({
               return (
                 <div
                   key={f.label}
-                  className={`p-2.5 rounded-2xl border ${
-                    darkMode
-                      ? 'bg-slate-950/60 border-slate-800'
-                      : 'bg-slate-50 border-slate-200/70'
-                  }`}
+                  className={`p-2.5 rounded-2xl border ${darkMode
+                    ? 'bg-slate-950/60 border-slate-800'
+                    : 'bg-slate-50 border-slate-200/70'
+                    }`}
                 >
                   <Icon className={`w-5 h-5 mx-auto mb-1 ${f.color}`} />
                   <div className="text-[11px] font-bold">{f.label}</div>
@@ -201,11 +196,10 @@ export function WelcomeGate({
               hapticNav();
               onContinueGuest();
             }}
-            className={`tactile-press w-full py-3.5 px-4 rounded-2xl border-2 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer ${
-              darkMode
-                ? 'bg-slate-950/50 border-slate-700 text-slate-200 hover:border-indigo-500'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
-            }`}
+            className={`tactile-press w-full py-3.5 px-4 rounded-2xl border-2 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer ${darkMode
+              ? 'bg-slate-950/50 border-slate-700 text-slate-200 hover:border-indigo-500'
+              : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
+              }`}
           >
             <User className="w-4 h-4" />
             {t.welcome.continueGuest}
@@ -214,9 +208,8 @@ export function WelcomeGate({
           <DownloadApkCard darkMode={darkMode} compact />
 
           <div
-            className={`p-3 rounded-2xl text-[11px] leading-relaxed flex items-start gap-2 ${
-              darkMode ? 'bg-slate-950/70 text-slate-400' : 'bg-indigo-50/60 text-slate-600'
-            }`}
+            className={`p-3 rounded-2xl text-[11px] leading-relaxed flex items-start gap-2 ${darkMode ? 'bg-slate-950/70 text-slate-400' : 'bg-indigo-50/60 text-slate-600'
+              }`}
           >
             <Sparkles className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
             <span>{t.welcome.guestNote}</span>

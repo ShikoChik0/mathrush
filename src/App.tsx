@@ -1130,9 +1130,9 @@ export default function App() {
       setLastSyncNote(
         savedDaily.syncedCloud && savedDaily.rank && savedDaily.totalPlayers
           ? fmt(dict.dailyChallenge.noteSynced, {
-              edition,
-              rank: `#${savedDaily.rank}/${savedDaily.totalPlayers}`,
-            })
+            edition,
+            rank: `#${savedDaily.rank}/${savedDaily.totalPlayers}`,
+          })
           : dict.dailyChallenge.noteOffline
       );
       await refreshLocalData();
@@ -1392,8 +1392,8 @@ export default function App() {
       modeToRun === 'ranked_timed'
         ? timedPresetSec * 1000
         : modeToRun === 'zen_practice' && !zenUnlimited
-        ? clampedZenSec * 1000
-        : 0;
+          ? clampedZenSec * 1000
+          : 0;
     setActiveTrick(null);
     setActiveDuel(null);
     setLiveResultRoom(null);
@@ -1879,8 +1879,8 @@ export default function App() {
         check.errorCode === 'USERNAME_TOO_SHORT'
           ? t.profile.usernameTooShort
           : check.errorCode === 'PROFANITY_DETECTED'
-          ? t.profile.profanityError
-          : t.profile.invalidInput;
+            ? t.profile.profanityError
+            : t.profile.invalidInput;
       setProfileError(errMsg);
       return;
     }
@@ -2049,24 +2049,24 @@ export default function App() {
     badge?: number;
     hasDot?: boolean;
   }[] = [
-    { id: 'home', label: t.nav.arena, mobileLabel: t.nav.arena, icon: Play },
-    { id: 'learn', label: t.nav.learn, mobileLabel: t.nav.learn, icon: BookOpen },
-    {
-      id: 'challenges',
-      label: t.nav.challenges,
-      mobileLabel: t.nav.challengesMobile,
-      icon: Swords,
-      badge: challengeBadgeCount,
-    },
-    { id: 'leaderboard', label: t.nav.leaderboard, mobileLabel: t.nav.leaderboard, icon: Trophy },
-    {
-      id: 'profile',
-      label: t.nav.profile,
-      mobileLabel: t.nav.profile,
-      icon: User,
-      hasDot: Boolean(apkUpdateInfo?.hasUpdate),
-    },
-  ];
+      { id: 'home', label: t.nav.arena, mobileLabel: t.nav.arena, icon: Play },
+      { id: 'learn', label: t.nav.learn, mobileLabel: t.nav.learn, icon: BookOpen },
+      {
+        id: 'challenges',
+        label: t.nav.challenges,
+        mobileLabel: t.nav.challengesMobile,
+        icon: Swords,
+        badge: challengeBadgeCount,
+      },
+      { id: 'leaderboard', label: t.nav.leaderboard, mobileLabel: t.nav.leaderboard, icon: Trophy },
+      {
+        id: 'profile',
+        label: t.nav.profile,
+        mobileLabel: t.nav.profile,
+        icon: User,
+        hasDot: Boolean(apkUpdateInfo?.hasUpdate),
+      },
+    ];
 
   const activeRun = sessionRunRef.current;
   const isTimedRun = activeRun.durationMs > 0;
@@ -2080,9 +2080,8 @@ export default function App() {
       {/* TOP NAVIGATION BAR (5 TAB RAPI) */}
       {screen !== 'playing' && screen !== 'countdown' && (
         <header
-          className={`sticky top-0 z-30 safe-area-top backdrop-blur-md border-b transition-colors duration-300 ${
-            darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
-          }`}
+          className={`sticky top-0 z-30 safe-area-top backdrop-blur-md border-b transition-colors duration-300 ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200/80'
+            }`}
         >
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             {/* Brand Left */}
@@ -2109,8 +2108,8 @@ export default function App() {
                       {isSyncing
                         ? t.header.syncing
                         : profile?.userId
-                        ? t.header.cloudActive
-                        : t.header.arenaSubtitle}
+                          ? t.header.cloudActive
+                          : t.header.arenaSubtitle}
                     </>
                   ) : (
                     <>
@@ -2123,9 +2122,8 @@ export default function App() {
 
             {/* Center 5-Tab Segmented Nav (Desktop) */}
             <nav
-              className={`hidden md:flex items-center gap-1 p-1 rounded-2xl border ${
-                darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/90 border-slate-200/80'
-              }`}
+              className={`hidden md:flex items-center gap-1 p-1 rounded-2xl border ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/90 border-slate-200/80'
+                }`}
             >
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -2137,15 +2135,14 @@ export default function App() {
                       hapticNav();
                       setScreen(item.id);
                     }}
-                    className={`relative px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer ${
-                      active
-                        ? darkMode
-                          ? 'bg-slate-800 text-indigo-400 shadow-xs'
-                          : 'bg-white text-indigo-600 shadow-xs'
-                        : darkMode
+                    className={`relative px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer ${active
+                      ? darkMode
+                        ? 'bg-slate-800 text-indigo-400 shadow-xs'
+                        : 'bg-white text-indigo-600 shadow-xs'
+                      : darkMode
                         ? 'text-slate-400 hover:text-slate-200'
                         : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                      }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     <span>{item.label}</span>
@@ -2173,11 +2170,10 @@ export default function App() {
                   setScreen('profile');
                 }}
                 title={t.header.loginTitle}
-                className={`tactile-press flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${
-                  darkMode
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
-                }`}
+                className={`tactile-press flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${darkMode
+                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                  : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/80'
+                  }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 <span className="tabular-nums">Lv.{levelInfo.level}</span>
@@ -2201,9 +2197,8 @@ export default function App() {
 
           {/* Mobile 5-Tab Sub-Navigation Bar */}
           <div
-            className={`md:hidden border-t px-1.5 py-1.5 grid grid-cols-5 gap-1 ${
-              darkMode ? 'border-slate-800 bg-slate-950/90' : 'border-slate-200/70 bg-white/95'
-            }`}
+            className={`md:hidden border-t px-1.5 py-1.5 grid grid-cols-5 gap-1 ${darkMode ? 'border-slate-800 bg-slate-950/90' : 'border-slate-200/70 bg-white/95'
+              }`}
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -2215,13 +2210,12 @@ export default function App() {
                     hapticNav();
                     setScreen(item.id);
                   }}
-                  className={`relative py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
-                    active
-                      ? darkMode
-                        ? 'bg-indigo-500/20 text-indigo-300'
-                        : 'bg-indigo-50 text-indigo-600'
-                      : mutedCls
-                  }`}
+                  className={`relative py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${active
+                    ? darkMode
+                      ? 'bg-indigo-500/20 text-indigo-300'
+                      : 'bg-indigo-50 text-indigo-600'
+                    : mutedCls
+                    }`}
                 >
                   <Icon className="w-4 h-4" />
                   <span className="truncate max-w-full">{item.mobileLabel}</span>
@@ -2248,11 +2242,10 @@ export default function App() {
             {/* Banner jika ada Room Duel / Tantangan Teman menunggu */}
             {(pendingLiveRoom || pendingChallenge) && (
               <div
-                className={`stagger-1 rounded-2xl border-2 p-3.5 flex flex-wrap items-center justify-between gap-3 ${
-                  darkMode
-                    ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-                    : 'bg-amber-50 border-amber-300 text-amber-900'
-                }`}
+                className={`stagger-1 rounded-2xl border-2 p-3.5 flex flex-wrap items-center justify-between gap-3 ${darkMode
+                  ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+                  : 'bg-amber-50 border-amber-300 text-amber-900'
+                  }`}
               >
                 <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
                   <Swords className="w-5 h-5 text-amber-500 shrink-0" aria-hidden="true" />
@@ -2261,15 +2254,15 @@ export default function App() {
                       ? pendingLiveRoom.creator_id === currentDuelPlayerId
                         ? formatText(t.home.pendingBannerOwnRoom, { code: pendingLiveRoom.code })
                         : formatText(t.home.pendingBannerOpponentRoom, {
-                            name: pendingLiveRoom.creator_name,
-                            code: pendingLiveRoom.code,
-                          })
+                          name: pendingLiveRoom.creator_name,
+                          code: pendingLiveRoom.code,
+                        })
                       : pendingChallenge
-                      ? formatText(t.home.pendingBannerLegacy, {
+                        ? formatText(t.home.pendingBannerLegacy, {
                           name: pendingChallenge.creatorName,
                           count: pendingChallenge.count,
                         })
-                      : ''}
+                        : ''}
                   </span>
                 </div>
                 <button
@@ -2288,11 +2281,10 @@ export default function App() {
             {inAppReminderVisible && notifSettings.enabled && (
               <div
                 data-testid="inapp-reminder-banner"
-                className={`stagger-1 rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
-                  darkMode
-                    ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-100'
-                    : 'bg-indigo-50/80 border-indigo-200 text-indigo-950'
-                }`}
+                className={`stagger-1 rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${darkMode
+                  ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-100'
+                  : 'bg-indigo-50/80 border-indigo-200 text-indigo-950'
+                  }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <Bell className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" aria-hidden="true" />
@@ -2368,9 +2360,8 @@ export default function App() {
                       {formatText(t.home.greetingHello, { name: displayProfileName })}
                     </span>
                     <span
-                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                        darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
-                      }`}
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
+                        }`}
                     >
                       Lv.{levelInfo.level} · {rankTitle}
                     </span>
@@ -2395,22 +2386,20 @@ export default function App() {
                     void handleGoogleLoginClick();
                   }}
                   disabled={!isOnline}
-                  className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${
-                    darkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
-                  }`}
+                  className={`tactile-press px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${darkMode
+                    ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-500'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600 shadow-xs'
+                    }`}
                 >
                   <Cloud className="w-4 h-4 text-indigo-500" />
                   {t.home.saveProgressGoogle}
                 </button>
               ) : (
                 <div
-                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${
-                    darkMode
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  }`}
+                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${darkMode
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    }`}
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   {t.home.syncedCloudBadge}
@@ -2470,38 +2459,35 @@ export default function App() {
                         hapticNav();
                         setGameMode(m.id);
                       }}
-                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer flex flex-col justify-between ${
-                        active
-                          ? darkMode
-                            ? 'border-indigo-500 bg-indigo-500/10'
-                            : 'border-indigo-600 bg-indigo-50/50 shadow-sm'
-                          : darkMode
+                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer flex flex-col justify-between ${active
+                        ? darkMode
+                          ? 'border-indigo-500 bg-indigo-500/10'
+                          : 'border-indigo-600 bg-indigo-50/50 shadow-sm'
+                        : darkMode
                           ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
                           : 'border-slate-200/80 bg-white hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-200 ${
-                            active
-                              ? 'bg-indigo-600 text-white shadow-xs scale-105'
-                              : darkMode
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-200 ${active
+                            ? 'bg-indigo-600 text-white shadow-xs scale-105'
+                            : darkMode
                               ? 'bg-slate-800 text-slate-300'
                               : 'bg-slate-100 text-slate-600'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-4 h-4" />
                         </div>
                         <span
-                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                            m.isRanked
-                              ? darkMode
-                                ? 'bg-amber-500/20 text-amber-300'
-                                : 'bg-amber-100/90 text-amber-700'
-                              : darkMode
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${m.isRanked
+                            ? darkMode
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-amber-100/90 text-amber-700'
+                            : darkMode
                               ? 'bg-sky-500/20 text-sky-300'
                               : 'bg-sky-100 text-sky-700'
-                          }`}
+                            }`}
                         >
                           {m.badge}
                         </span>
@@ -2528,11 +2514,10 @@ export default function App() {
                             hapticNav();
                             setTimedPresetSec(sec);
                           }}
-                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
-                            timedPresetSec === sec
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : pillInactive
-                          }`}
+                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${timedPresetSec === sec
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : pillInactive
+                            }`}
                         >
                           {sec} {t.common.secWord}
                         </button>
@@ -2552,11 +2537,10 @@ export default function App() {
                             hapticNav();
                             setSprintTargetQ(q);
                           }}
-                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${
-                            sprintTargetQ === q
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : pillInactive
-                          }`}
+                          className={`tactile-press px-4 py-2 rounded-xl text-xs font-extrabold border tabular-nums cursor-pointer ${sprintTargetQ === q
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : pillInactive
+                            }`}
                         >
                           {q} {t.common.questionsWord}
                         </button>
@@ -2607,9 +2591,8 @@ export default function App() {
                         )}
                       </div>
                       <span
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full ${
-                          darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
-                        }`}
+                        className={`text-[11px] font-bold px-3 py-1 rounded-full ${darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
+                          }`}
                       >
                         {t.home.zenTelemetryPill}
                       </span>
@@ -2639,11 +2622,10 @@ export default function App() {
                                 hapticNav();
                                 toggleZenOperation(zOp.id);
                               }}
-                              className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
-                                active
-                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                                  : pillInactive
-                              }`}
+                              className={`tactile-press px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${active
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                : pillInactive
+                                }`}
                             >
                               <span>{zOp.symbol}</span>
                               <span>{shortLabel}</span>
@@ -2691,20 +2673,18 @@ export default function App() {
                           });
                         }
                       }}
-                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer ${
-                        active
-                          ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight} shadow-sm`
-                          : darkMode
+                      className={`tactile-press p-4 rounded-2xl border-2 text-left cursor-pointer ${active
+                        ? `${meta.borderActive} ${darkMode ? meta.bgActiveDark : meta.bgActiveLight} shadow-sm`
+                        : darkMode
                           ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
                           : 'border-slate-200/80 bg-white hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-extrabold text-base">{diffCopy.name}</span>
                         <span
-                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums ${
-                            darkMode ? meta.badgeDark : meta.badgeLight
-                          }`}
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums ${darkMode ? meta.badgeDark : meta.badgeLight
+                            }`}
                         >
                           {diffCopy.pillText}
                         </span>
@@ -2724,53 +2704,18 @@ export default function App() {
             {/* SECTION 3: JENIS OPERASI SOAL (RANKED / DEFAULT) */}
             {gameMode !== 'zen_practice' && (
               <section className={`stagger-4 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
-                    3
-                  </span>
-                  <h2 className="font-extrabold text-base">{t.home.operationTitle}</h2>
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
+                      3
+                    </span>
+                    <h2 className="font-extrabold text-base">{t.home.operationTitle}</h2>
+                  </div>
+                  <span className={`text-xs font-medium ${mutedCls}`}>{t.home.operationMultiHint}</span>
                 </div>
-                <span className={`text-xs font-medium ${mutedCls}`}>{t.home.operationMultiHint}</span>
-              </div>
 
-              <div className="flex flex-wrap gap-2.5">
-                {BASIC_OPS.map((op) => {
-                  const active = selectedOps.includes(op.id);
-                  const opLabel = t.operations.short[op.id as keyof typeof t.operations.short];
-                  return (
-                    <button
-                      key={op.id}
-                      onClick={() => {
-                        hapticNav();
-                        toggleOperation(op.id);
-                      }}
-                      className={`tactile-press pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${
-                        active
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                          : darkMode
-                          ? 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <span
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${
-                          active
-                            ? 'bg-white/20 text-white'
-                            : darkMode
-                            ? 'bg-slate-800 text-slate-300'
-                            : 'bg-slate-200/80 text-slate-700'
-                        }`}
-                      >
-                        {op.id === 'mixed' ? <Sparkles className="w-3.5 h-3.5" /> : op.symbol}
-                      </span>
-                      <span>{opLabel}</span>
-                    </button>
-                  );
-                })}
-
-                {difficulty === 'insane' &&
-                  INSANE_OPS.map((op) => {
+                <div className="flex flex-wrap gap-2.5">
+                  {BASIC_OPS.map((op) => {
                     const active = selectedOps.includes(op.id);
                     const opLabel = t.operations.short[op.id as keyof typeof t.operations.short];
                     return (
@@ -2780,30 +2725,61 @@ export default function App() {
                           hapticNav();
                           toggleOperation(op.id);
                         }}
-                        className={`tactile-press animate-screen-in pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${
-                          active
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                            : darkMode
-                            ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
-                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
-                        }`}
+                        className={`tactile-press pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${active
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : darkMode
+                            ? 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
+                          }`}
                       >
                         <span
-                          className={`min-w-6 h-6 px-1 rounded-lg flex items-center justify-center text-[11px] font-extrabold ${
-                            active
-                              ? 'bg-white/20 text-white'
-                              : darkMode
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-rose-200/70 text-rose-800'
-                          }`}
+                          className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${active
+                            ? 'bg-white/20 text-white'
+                            : darkMode
+                              ? 'bg-slate-800 text-slate-300'
+                              : 'bg-slate-200/80 text-slate-700'
+                            }`}
                         >
-                          {op.symbol}
+                          {op.id === 'mixed' ? <Sparkles className="w-3.5 h-3.5" /> : op.symbol}
                         </span>
                         <span>{opLabel}</span>
                       </button>
                     );
                   })}
-              </div>
+
+                  {difficulty === 'insane' &&
+                    INSANE_OPS.map((op) => {
+                      const active = selectedOps.includes(op.id);
+                      const opLabel = t.operations.short[op.id as keyof typeof t.operations.short];
+                      return (
+                        <button
+                          key={op.id}
+                          onClick={() => {
+                            hapticNav();
+                            toggleOperation(op.id);
+                          }}
+                          className={`tactile-press animate-screen-in pl-2 pr-3.5 py-2 rounded-2xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer ${active
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                            : darkMode
+                              ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
+                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
+                            }`}
+                        >
+                          <span
+                            className={`min-w-6 h-6 px-1 rounded-lg flex items-center justify-center text-[11px] font-extrabold ${active
+                              ? 'bg-white/20 text-white'
+                              : darkMode
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-rose-200/70 text-rose-800'
+                              }`}
+                          >
+                            {op.symbol}
+                          </span>
+                          <span>{opLabel}</span>
+                        </button>
+                      );
+                    })}
+                </div>
               </section>
             )}
 
@@ -2838,28 +2814,27 @@ export default function App() {
               {activeTrick
                 ? formatText(t.play.countdownTrick, { title: activeTrick.title[language] })
                 : activeDuel
-                ? activeDuel.liveRoom
-                  ? formatText(t.play.countdownRoom, {
+                  ? activeDuel.liveRoom
+                    ? formatText(t.play.countdownRoom, {
                       code: activeDuel.liveRoom.code,
                       vs:
                         activeDuel.role === 'challenger'
                           ? ` · ${t.common.vs} ${activeDuel.liveRoom.creator_name}`
                           : activeDuel.liveRoom.opponent_name
-                          ? ` · ${t.common.vs} ${activeDuel.liveRoom.opponent_name}`
-                          : '',
+                            ? ` · ${t.common.vs} ${activeDuel.liveRoom.opponent_name}`
+                            : '',
                     })
-                  : activeDuel.role === 'challenger'
-                  ? formatText(t.play.countdownLegacyChallenge, {
-                      name: activeDuel.opponent?.creatorName ?? t.play.countdownFriendFallback,
-                    })
-                  : t.play.countdownLegacyCreator
-                : t.play.countdownDefault}
+                    : activeDuel.role === 'challenger'
+                      ? formatText(t.play.countdownLegacyChallenge, {
+                        name: activeDuel.opponent?.creatorName ?? t.play.countdownFriendFallback,
+                      })
+                      : t.play.countdownLegacyCreator
+                  : t.play.countdownDefault}
             </div>
             <div
               key={String(countdownStep)}
-              className={`text-7xl sm:text-9xl font-extrabold animate-countdown-pop tabular-nums ${
-                countdownStep === 'GO' ? 'text-emerald-500' : 'text-indigo-600'
-              }`}
+              className={`text-7xl sm:text-9xl font-extrabold animate-countdown-pop tabular-nums ${countdownStep === 'GO' ? 'text-emerald-500' : 'text-indigo-600'
+                }`}
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {countdownStep === 'GO' ? t.play.countdownGo : countdownStep}
@@ -2877,11 +2852,10 @@ export default function App() {
             {/* Compact Hint Pill khusus Latihan Trik / Duel */}
             {activeTrick && (
               <div
-                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
-                  darkMode
-                    ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
-                    : 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                }`}
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${darkMode
+                  ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                  : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                  }`}
               >
                 <span className="truncate">
                   {formatText(t.play.trickHintPill, { title: activeTrick.title[language] })}
@@ -2895,11 +2869,10 @@ export default function App() {
             {activeRun.mode === 'mistake_review' && currentQ.trickId && (
               <div
                 data-testid="mistake-trick-hint"
-                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
-                  darkMode
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-200'
-                    : 'bg-amber-50 border-amber-200 text-amber-800'
-                }`}
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${darkMode
+                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-200'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}
               >
                 <span className="flex items-center gap-1.5 truncate">
                   <Lightbulb className="w-3.5 h-3.5 shrink-0 text-amber-500" aria-hidden="true" />
@@ -2925,28 +2898,26 @@ export default function App() {
 
             {activeDuel && (
               <div
-                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
-                  darkMode
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                    : 'bg-amber-50 border-amber-200 text-amber-800'
-                }`}
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${darkMode
+                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}
               >
                 <span className="flex items-center gap-1.5 truncate">
                   <Swords className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   {activeDuel.liveRoom
-                    ? `Room #${activeDuel.liveRoom.code} · ${
-                        activeDuel.role === 'challenger'
-                          ? `${t.common.vs} ${activeDuel.liveRoom.creator_name}`
-                          : activeDuel.liveRoom.opponent_name
-                          ? `${t.common.vs} ${activeDuel.liveRoom.opponent_name}`
-                          : t.play.duelTwinLabel
-                      }`
+                    ? `Room #${activeDuel.liveRoom.code} · ${activeDuel.role === 'challenger'
+                      ? `${t.common.vs} ${activeDuel.liveRoom.creator_name}`
+                      : activeDuel.liveRoom.opponent_name
+                        ? `${t.common.vs} ${activeDuel.liveRoom.opponent_name}`
+                        : t.play.duelTwinLabel
+                    }`
                     : activeDuel.role === 'challenger'
-                    ? formatText(t.play.duelTargetScore, {
+                      ? formatText(t.play.duelTargetScore, {
                         name: activeDuel.opponent?.creatorName ?? '',
                         score: (activeDuel.opponent?.creatorScore ?? 0).toLocaleString(t.locale),
                       })
-                    : formatText(t.play.duelCreatingLink, { count: activeDuel.targetValue })}
+                      : formatText(t.play.duelCreatingLink, { count: activeDuel.targetValue })}
                 </span>
                 <span className="shrink-0 tabular-nums">
                   {activeDuel.duelMode === 'time'
@@ -2959,19 +2930,17 @@ export default function App() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${
-                    darkMode
-                      ? DIFFICULTY_META[activeRun.difficulty].badgeDark
-                      : DIFFICULTY_META[activeRun.difficulty].badgeLight
-                  }`}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${darkMode
+                    ? DIFFICULTY_META[activeRun.difficulty].badgeDark
+                    : DIFFICULTY_META[activeRun.difficulty].badgeLight
+                    }`}
                 >
                   {t.difficulties[activeRun.difficulty].name}
                 </span>
                 <span
                   key={streak}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${
-                    streak > 0 ? 'animate-streak-pop' : ''
-                  } ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'}`}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 tabular-nums ${streak > 0 ? 'animate-streak-pop' : ''
+                    } ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'}`}
                 >
                   <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> {streak}x
                 </span>
@@ -2982,17 +2951,16 @@ export default function App() {
                   <div className={`text-[10px] font-bold uppercase ${mutedCls}`}>
                     {activeRun.targetCount > 0
                       ? formatText(t.play.questionProgress, {
-                          current: answeredCount,
-                          total: activeRun.targetCount,
-                        })
+                        current: answeredCount,
+                        total: activeRun.targetCount,
+                      })
                       : !isTimedRun
-                      ? t.play.elapsedTime
-                      : t.play.remainingTime}
+                        ? t.play.elapsedTime
+                        : t.play.remainingTime}
                   </div>
                   <div
-                    className={`text-lg font-extrabold tabular-nums leading-none ${
-                      isUrgentTimer ? 'text-rose-500 animate-urgent-pulse' : ''
-                    }`}
+                    className={`text-lg font-extrabold tabular-nums leading-none ${isUrgentTimer ? 'text-rose-500 animate-urgent-pulse' : ''
+                      }`}
                   >
                     {!isTimedRun
                       ? `${(elapsedMs / 1000).toFixed(1)}${t.common.secCompact}`
@@ -3014,31 +2982,29 @@ export default function App() {
 
             <div className={`h-2 w-full rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div
-                className={`h-full transition-all duration-100 rounded-full ${
-                  isUrgentTimer ? 'bg-rose-500' : 'bg-indigo-600'
-                }`}
+                className={`h-full transition-all duration-100 rounded-full ${isUrgentTimer ? 'bg-rose-500' : 'bg-indigo-600'
+                  }`}
                 style={{
                   width:
                     activeRun.targetCount > 0
                       ? `${Math.min(100, (answeredCount / activeRun.targetCount) * 100)}%`
                       : activeRun.durationMs > 0
-                      ? `${Math.max(0, (timeLeftMs / activeRun.durationMs) * 100)}%`
-                      : '100%',
+                        ? `${Math.max(0, (timeLeftMs / activeRun.durationMs) * 100)}%`
+                        : '100%',
                 }}
               />
             </div>
 
             {/* Question Card */}
             <div
-              className={`relative rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${
-                flashState === 'correct'
-                  ? 'border-emerald-500 bg-emerald-500/5'
-                  : flashState === 'wrong'
+              className={`relative rounded-3xl border-2 p-5 sm:p-7 transition-colors duration-150 ${cardCls} ${flashState === 'correct'
+                ? 'border-emerald-500 bg-emerald-500/5'
+                : flashState === 'wrong'
                   ? 'border-rose-500 bg-rose-500/10 animate-shake'
                   : darkMode
-                  ? 'border-slate-800'
-                  : 'border-slate-200'
-              }`}
+                    ? 'border-slate-800'
+                    : 'border-slate-200'
+                }`}
             >
               {floatingPts && (
                 <div
@@ -3070,10 +3036,10 @@ export default function App() {
                 {activeRun.mode !== 'zen_practice' &&
                   activeRun.mode !== 'trick_drill' &&
                   activeRun.mode !== 'mistake_review' && (
-                  <span className="font-extrabold text-indigo-500 tabular-nums">
-                    {liveScore.toLocaleString(t.locale)} {t.play.pointsAbbr}
-                  </span>
-                )}
+                    <span className="font-extrabold text-indigo-500 tabular-nums">
+                      {liveScore.toLocaleString(t.locale)} {t.play.pointsAbbr}
+                    </span>
+                  )}
               </div>
 
               <div
@@ -3087,9 +3053,8 @@ export default function App() {
               {currentQ.isDecimal && (
                 <div className="text-center mb-3 animate-question-in">
                   <span
-                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                      darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
-                    }`}
+                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${darkMode ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
+                      }`}
                   >
                     {t.play.decimalNotice}
                   </span>
@@ -3109,24 +3074,22 @@ export default function App() {
                   onChange={(e) => handleAnswerChange(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder={isSkipCooldown ? t.play.cooldownPlaceholder : t.play.answerPlaceholder}
-                  className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition-all duration-150 ${
-                    darkMode
-                      ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
-                      : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
-                  }`}
+                  className={`flex-1 min-w-0 px-4 py-3.5 rounded-2xl border-2 text-center text-2xl font-extrabold tabular-nums outline-none transition-all duration-150 ${darkMode
+                    ? 'bg-slate-950 border-slate-700 focus:border-indigo-500 text-white'
+                    : 'bg-slate-50 border-slate-300 focus:border-indigo-600 text-slate-900'
+                    }`}
                 />
 
                 <button
                   type="button"
                   onPointerDown={handleSkipPointerDown}
                   disabled={isSkipCooldown}
-                  className={`tactile-press px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 cursor-pointer ${
-                    isSkipCooldown
-                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
-                      : darkMode
+                  className={`tactile-press px-4 rounded-2xl font-bold text-xs sm:text-sm border-2 flex flex-col items-center justify-center shrink-0 cursor-pointer ${isSkipCooldown
+                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-70'
+                    : darkMode
                       ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-rose-500 hover:text-rose-400'
                       : 'bg-slate-100 border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
-                  }`}
+                    }`}
                 >
                   <SkipForward className="w-4 h-4 mb-0.5" />
                   <span>{t.common.skip}</span>
@@ -3148,11 +3111,10 @@ export default function App() {
             {/* BANNER KIRIM ULANG JIKA SINKRONISASI LIVE DUEL SEMPAT GAGAL */}
             {activeDuel?.liveRoom && liveResultRoom && liveResultSubmitError && (
               <div
-                className={`stagger-1 rounded-3xl border-2 p-5 space-y-3 ${
-                  darkMode
-                    ? 'bg-rose-500/10 border-rose-500/40 text-rose-100'
-                    : 'bg-rose-50 border-rose-300 text-rose-900'
-                }`}
+                className={`stagger-1 rounded-3xl border-2 p-5 space-y-3 ${darkMode
+                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-100'
+                  : 'bg-rose-50 border-rose-300 text-rose-900'
+                  }`}
                 aria-live="polite"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -3177,26 +3139,25 @@ export default function App() {
             {/* KARTU KHUSUS HASIL DUEL TEMAN (LEGACY CHALLENGER HEAD-TO-HEAD) */}
             {!activeDuel?.liveRoom && activeDuel?.role === 'challenger' && activeDuel.opponent && (
               <div
-                className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 text-center space-y-4 ${
-                  lastSummary.finalPureScore > activeDuel.opponent.creatorScore
-                    ? darkMode
-                      ? 'bg-emerald-500/10 border-emerald-500/50'
-                      : 'bg-emerald-50 border-emerald-300'
-                    : lastSummary.finalPureScore === activeDuel.opponent.creatorScore
+                className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 text-center space-y-4 ${lastSummary.finalPureScore > activeDuel.opponent.creatorScore
+                  ? darkMode
+                    ? 'bg-emerald-500/10 border-emerald-500/50'
+                    : 'bg-emerald-50 border-emerald-300'
+                  : lastSummary.finalPureScore === activeDuel.opponent.creatorScore
                     ? darkMode
                       ? 'bg-amber-500/10 border-amber-500/50'
                       : 'bg-amber-50 border-amber-300'
                     : darkMode
-                    ? 'bg-rose-500/10 border-rose-500/50'
-                    : 'bg-rose-50 border-rose-300'
-                }`}
+                      ? 'bg-rose-500/10 border-rose-500/50'
+                      : 'bg-rose-50 border-rose-300'
+                  }`}
               >
                 <div className="text-2xl sm:text-3xl font-extrabold">
                   {lastSummary.finalPureScore > activeDuel.opponent.creatorScore
                     ? t.result.legacyResultWin
                     : lastSummary.finalPureScore === activeDuel.opponent.creatorScore
-                    ? t.result.legacyResultDraw
-                    : t.result.legacyResultLose}
+                      ? t.result.legacyResultDraw
+                      : t.result.legacyResultLose}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-left">
@@ -3233,11 +3194,10 @@ export default function App() {
             {/* KARTU KHUSUS BAGIKAN LINK TANTANGAN (LEGACY CREATOR) */}
             {generatedShareUrl && (
               <div
-                className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 space-y-3 ${
-                  darkMode
-                    ? 'bg-indigo-500/10 border-indigo-500/40'
-                    : 'bg-indigo-50/80 border-indigo-300'
-                }`}
+                className={`stagger-1 rounded-3xl border-2 p-5 sm:p-6 space-y-3 ${darkMode
+                  ? 'bg-indigo-500/10 border-indigo-500/40'
+                  : 'bg-indigo-50/80 border-indigo-300'
+                  }`}
               >
                 <div className="flex items-center gap-2 font-extrabold text-base text-indigo-600">
                   <Swords className="w-5 h-5" aria-hidden="true" /> {t.result.legacyShareTitle}
@@ -3281,25 +3241,24 @@ export default function App() {
             {/* HERO RESULT CARD */}
             <div className={`stagger-1 rounded-3xl border p-6 text-center ${cardCls}`}>
               <div
-                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 ${
-                  darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
-                }`}
+                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                  }`}
               >
                 {activeTrick
                   ? formatText(t.result.modeBadgeTrick, { title: activeTrick.title[language] })
                   : `${t.difficulties[activeRun.difficulty].name} · ${getRunModeKey(
-                      activeRun.mode,
-                      activeTrick,
-                      activeDuel
-                    )
-                      .replace(/_/g, ' ')
-                      .toUpperCase()}`}
+                    activeRun.mode,
+                    activeTrick,
+                    activeDuel
+                  )
+                    .replace(/_/g, ' ')
+                    .toUpperCase()}`}
               </div>
 
               {activeRun.mode !== 'trick_drill' &&
-              activeRun.mode !== 'zen_practice' &&
-              activeRun.mode !== 'mistake_review' &&
-              !(activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount) ? (
+                activeRun.mode !== 'zen_practice' &&
+                activeRun.mode !== 'mistake_review' &&
+                !(activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount) ? (
                 <>
                   <div className={`text-xs font-bold uppercase tracking-wider ${mutedCls}`}>
                     {t.result.pureScoreTitle}
@@ -3313,11 +3272,10 @@ export default function App() {
                 </>
               ) : (
                 <div
-                  className={`text-3xl sm:text-4xl font-extrabold my-2 ${
-                    activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount
-                      ? 'text-amber-500'
-                      : 'text-emerald-500'
-                  }`}
+                  className={`text-3xl sm:text-4xl font-extrabold my-2 ${activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount
+                    ? 'text-amber-500'
+                    : 'text-emerald-500'
+                    }`}
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
                   {activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount
@@ -3363,9 +3321,8 @@ export default function App() {
                   activeRun.mode !== 'friend_challenge' &&
                   !(activeRun.mode === 'ranked_sprint' && lastLogs.length < activeRun.targetCount) && (
                     <span
-                      className={`px-3 py-1 rounded-xl text-xs font-extrabold ${
-                        darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
-                      }`}
+                      className={`px-3 py-1 rounded-xl text-xs font-extrabold ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'
+                        }`}
                     >
                       +{lastSummary.questXpEarned} Quest XP
                     </span>
@@ -3431,10 +3388,10 @@ export default function App() {
                     {activeTrick
                       ? t.result.replayTrick
                       : activeDuel
-                      ? t.result.newDuel
-                      : activeRun.mode === 'mistake_review'
-                      ? formatText(t.mistakes.startReviewBtn, { count: mistakes.length || 1 })
-                      : t.result.playAgain}
+                        ? t.result.newDuel
+                        : activeRun.mode === 'mistake_review'
+                          ? formatText(t.mistakes.startReviewBtn, { count: mistakes.length || 1 })
+                          : t.result.playAgain}
                   </button>
                 )}
                 <button
@@ -3444,8 +3401,8 @@ export default function App() {
                       activeTrick || activeRun.mode === 'mistake_review'
                         ? 'learn'
                         : activeDuel
-                        ? 'challenges'
-                        : 'home'
+                          ? 'challenges'
+                          : 'home'
                     );
                   }}
                   className={`tactile-press py-3.5 rounded-2xl font-bold text-sm border cursor-pointer ${pillInactive}`}
@@ -3453,8 +3410,8 @@ export default function App() {
                   {activeTrick || activeRun.mode === 'mistake_review'
                     ? t.result.toTrickLibrary
                     : activeDuel
-                    ? t.result.toChallenges
-                    : t.result.changeSettings}
+                      ? t.result.toChallenges
+                      : t.result.changeSettings}
                 </button>
               </div>
 
@@ -3494,14 +3451,14 @@ export default function App() {
                             lang: language,
                             ...(lastDailyAttemptResult
                               ? {
-                                  dailyEdition: edition,
-                                  dailyDate: lastDailyAttemptResult.challengeDate,
-                                  dailyPattern: lastDailyAttemptResult.pattern,
-                                  dailyStreak: Math.max(
-                                    1,
-                                    lastDailyAttemptResult.streak ?? dailyStreak ?? 1
-                                  ),
-                                }
+                                dailyEdition: edition,
+                                dailyDate: lastDailyAttemptResult.challengeDate,
+                                dailyPattern: lastDailyAttemptResult.pattern,
+                                dailyStreak: Math.max(
+                                  1,
+                                  lastDailyAttemptResult.streak ?? dailyStreak ?? 1
+                                ),
+                              }
                               : {}),
                           });
                           showToast(
@@ -3547,11 +3504,10 @@ export default function App() {
               ) && (
                 <div
                   data-testid="notif-soft-ask-card"
-                  className={`stagger-2 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                    darkMode
-                      ? 'bg-indigo-500/10 border-indigo-500/30 text-slate-100'
-                      : 'bg-indigo-50/70 border-indigo-200 text-slate-900'
-                  }`}
+                  className={`stagger-2 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${darkMode
+                    ? 'bg-indigo-500/10 border-indigo-500/30 text-slate-100'
+                    : 'bg-indigo-50/70 border-indigo-200 text-slate-900'
+                    }`}
                 >
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -3655,15 +3611,14 @@ export default function App() {
                           {t.common.secCompact}
                         </span>
                         <span
-                          className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${
-                            log.isCorrect
-                              ? darkMode
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : 'bg-emerald-100 text-emerald-700'
-                              : darkMode
+                          className={`text-xs font-extrabold px-2 py-0.5 rounded-lg ${log.isCorrect
+                            ? darkMode
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-emerald-100 text-emerald-700'
+                            : darkMode
                               ? 'bg-rose-500/20 text-rose-300'
                               : 'bg-rose-100 text-rose-700'
-                          }`}
+                            }`}
                         >
                           {log.isCorrect ? `+${log.pointsEarned}` : `0 ${t.play.pointsAbbr}`}
                         </span>
@@ -3751,9 +3706,8 @@ export default function App() {
                         hapticNav();
                         setLbModeKey(modeKey);
                       }}
-                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                        lbModeKey === modeKey ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
-                      }`}
+                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${lbModeKey === modeKey ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                        }`}
                     >
                       {t.leaderboardModes[modeKey]}
                     </button>
@@ -3767,13 +3721,12 @@ export default function App() {
                         hapticNav();
                         setLbDifficulty(d);
                       }}
-                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                        lbDifficulty === d
-                          ? darkMode
-                            ? 'bg-white text-slate-900 border-white'
-                            : 'bg-slate-900 text-white border-slate-900'
-                          : pillInactive
-                      }`}
+                      className={`tactile-press px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${lbDifficulty === d
+                        ? darkMode
+                          ? 'bg-white text-slate-900 border-white'
+                          : 'bg-slate-900 text-white border-slate-900'
+                        : pillInactive
+                        }`}
                     >
                       {t.difficulties[d].name}
                     </button>
@@ -3799,21 +3752,19 @@ export default function App() {
                     return (
                       <div
                         key={`${row.user_id}_${row.global_rank}`}
-                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${
-                          isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
-                        }`}
+                        className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${isMe ? (darkMode ? 'bg-indigo-500/15' : 'bg-indigo-50') : ''
+                          }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className={`w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${
-                              row.global_rank === 1
-                                ? 'bg-amber-400 text-slate-950 shadow-xs'
-                                : row.global_rank === 2
+                            className={`w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${row.global_rank === 1
+                              ? 'bg-amber-400 text-slate-950 shadow-xs'
+                              : row.global_rank === 2
                                 ? 'bg-slate-300 text-slate-900'
                                 : row.global_rank === 3
-                                ? 'bg-amber-700 text-white'
-                                : pillInactive
-                            }`}
+                                  ? 'bg-amber-700 text-white'
+                                  : pillInactive
+                              }`}
                           >
                             #{row.global_rank}
                           </div>
@@ -3827,9 +3778,8 @@ export default function App() {
                             <div className="font-bold text-sm truncate flex items-center gap-1.5">
                               {row.username}
                               <span
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                                  darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
-                                }`}
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                                  }`}
                               >
                                 Lv.{row.user_level}
                               </span>
@@ -3860,11 +3810,10 @@ export default function App() {
             {apkUpdateInfo?.hasUpdate && (
               <div
                 data-testid="apk-update-banner"
-                className={`rounded-2xl border-2 p-4 flex flex-wrap items-center justify-between gap-3 ${
-                  darkMode
-                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100'
-                    : 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                }`}
+                className={`rounded-2xl border-2 p-4 flex flex-wrap items-center justify-between gap-3 ${darkMode
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                  }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <Download className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
@@ -3996,9 +3945,8 @@ export default function App() {
                       hapticNav();
                       setProfileTab(tab.id);
                     }}
-                    className={`tactile-press py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
-                      profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
-                    }`}
+                    className={`tactile-press py-2.5 px-3 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${profileTab === tab.id ? 'bg-indigo-600 text-white border-indigo-600' : pillInactive
+                      }`}
                   >
                     <Icon className="w-4 h-4" /> {tab.label}
                   </button>
@@ -4032,8 +3980,8 @@ export default function App() {
                             {s.mode === 'zen_practice'
                               ? 'ZEN'
                               : s.mode === 'trick_drill'
-                              ? t.profile.historyTrickTag
-                              : `${s.pureScore.toLocaleString(t.locale)} ${t.play.pointsAbbr}`}
+                                ? t.profile.historyTrickTag
+                                : `${s.pureScore.toLocaleString(t.locale)} ${t.play.pointsAbbr}`}
                           </div>
                           <div className={`text-[10px] ${mutedCls}`}>
                             {new Date(s.playedAt).toLocaleDateString(t.locale)}
@@ -4126,11 +4074,10 @@ export default function App() {
                           hapticNav();
                           void handleResetLocal();
                         }}
-                        className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
-                          darkMode
-                            ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                            : 'border-amber-300 bg-amber-50 text-amber-700'
-                        }`}
+                        className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                          : 'border-amber-300 bg-amber-50 text-amber-700'
+                          }`}
                       >
                         <RotateCcw className="w-4 h-4" /> {t.profile.resetGuestBtn}
                       </button>
@@ -4141,11 +4088,10 @@ export default function App() {
                             hapticNav();
                             void handleDeleteAccount();
                           }}
-                          className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
-                            darkMode
-                              ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                              : 'border-rose-300 bg-rose-50 text-rose-700'
-                          }`}
+                          className={`tactile-press px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${darkMode
+                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                            : 'border-rose-300 bg-rose-50 text-rose-700'
+                            }`}
                         >
                           <Trash2 className="w-4 h-4" /> {t.profile.deleteAccountBtn}
                         </button>
