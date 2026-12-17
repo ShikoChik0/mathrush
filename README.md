@@ -149,7 +149,7 @@ Found an edge case, visual glitch, or have an idea for a new mental math trick?
 
 - **Built With:** React · TypeScript · Vite · Tailwind CSS · Capacitor · Supabase · Dexie.js
 - **Legal:** [Privacy Policy](https://mathrush.nekos.my.id/privacy) · [Terms & Conditions](https://mathrush.nekos.my.id/terms)
-- **Developer:** [**nekos dev**](https://nekos.my.id) — built by [**nekos**](https://github.com/shikochik0)
+- **Developer:** [**nekos dev**](https://nekos.my.id) — built by [**shiko**](https://github.com/shikochik0)
 - **Support the Project:** If MathRush helps sharpen your mental math reflexes, consider giving the repo a ⭐ on GitHub or buying me a coffee!
 
 <p>
