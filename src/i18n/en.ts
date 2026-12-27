@@ -661,4 +661,52 @@ export const en: TranslationDictionary = {
     updateNowBtn: 'Update Now',
     dismissAria: 'Dismiss update notification',
   },
+  onboarding: {
+    quickSetupBadge: 'Quick Setup',
+    quickSetupTitle: 'Set Your Play Style',
+    quickSetupSub:
+      'Customize language, theme, and sound before jumping in. You can change these anytime in Profile.',
+    quickSetupSkip: 'Skip',
+    quickSetupContinue: 'Continue to Tour',
+    quickSetupAudioLabel: 'Sound & Haptics',
+    quickSetupSound: 'Sound Effects',
+    quickSetupHaptic: 'Haptic Feedback',
+
+    tourSkip: 'Skip',
+    tourBack: 'Back',
+    tourNext: 'Next',
+    tourFinish: 'Start Playing!',
+    tourStepOf: 'Step {current} of {total}',
+    tourSkippedToast:
+      'Tour skipped. You can replay it anytime from the Learn or Profile tab.',
+
+    steps: {
+      modeTitle: 'Choose Mode & Duration',
+      modeDesc:
+        'Pick Timed or Sprint for Ranked scores, or Zen for relaxed practice. Set your timer, question count, or custom Zen operations right here.',
+      settingsTitle: 'Set Difficulty Level',
+      settingsDesc:
+        'Choose from Easy to Insane. Higher difficulty gives bigger score multipliers and bonus XP.',
+      opsTitle: 'Pick Operations',
+      opsDesc:
+        'Keep Mixed for all question types, or select specific operations (+, −, ×, ÷) you want to drill.',
+      dailyTitle: 'Global Daily Challenge',
+      dailyDesc:
+        'The exact same 15 questions worldwide, one attempt per day. Test your global daily rank here!',
+      learnDuelsTitle: 'Learn & Duels Tabs',
+      learnDuelsDesc:
+        'Open Learn for 14+ mental math tricks & Mistake Review, or Duels right next to it to challenge friends 1v1.',
+      profileTitle: 'Stats & Replay Tour',
+      profileDesc:
+        'Track your 12-week heatmap, per-operation speed, and replay this tour anytime in Profile.',
+    },
+
+    learnBannerTitle: 'New to MathRush?',
+    learnBannerSub:
+      'Take a quick tour of game modes, difficulty settings, and key Arena features.',
+    learnBannerBtn: 'Start Tour',
+    replayLabel: 'App Walkthrough',
+    replayDesc: 'Want to review the Arena modes and main menus again?',
+    replayBtn: 'Replay Guided Tour',
+  },
 };

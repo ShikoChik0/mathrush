@@ -1,9 +1,13 @@
-import { Monitor, Moon, Sun, Languages } from 'lucide-react';
+import { Monitor, Moon, Sun, Languages, Compass } from 'lucide-react';
 import { useAppPreferences } from '../i18n/AppPreferencesContext';
 import type { AppLanguage, AppTheme } from '../services/preferencesService';
 import { hapticNav } from '../services/hapticService';
 
-export function PreferencesCard() {
+interface PreferencesCardProps {
+  onReplayTour?: () => void;
+}
+
+export function PreferencesCard({ onReplayTour }: PreferencesCardProps = {}) {
   const { language, theme, darkMode, t, setLanguage, setTheme } = useAppPreferences();
 
   const cardCls = darkMode
@@ -50,8 +54,8 @@ export function PreferencesCard() {
                   setTheme(opt.value);
                 }}
                 className={`tactile-press py-2.5 px-2.5 rounded-xl border text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer transition ${active
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : inactiveCls
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : inactiveCls
                   }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -82,16 +86,16 @@ export function PreferencesCard() {
                   setLanguage(opt.value);
                 }}
                 className={`tactile-press py-2.5 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition ${active
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : inactiveCls
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : inactiveCls
                   }`}
               >
                 <span
                   className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tracking-wider ${active
-                    ? 'bg-white/20 text-white'
-                    : darkMode
-                      ? 'bg-slate-800 text-slate-300'
-                      : 'bg-slate-200/80 text-slate-700'
+                      ? 'bg-white/20 text-white'
+                      : darkMode
+                        ? 'bg-slate-800 text-slate-300'
+                        : 'bg-slate-200/80 text-slate-700'
                     }`}
                 >
                   {opt.badge}
@@ -102,6 +106,31 @@ export function PreferencesCard() {
           })}
         </div>
       </div>
+
+      {/* Replay Guided Tour */}
+      {onReplayTour && (
+        <div
+          className={`pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${darkMode ? 'border-slate-800' : 'border-slate-200/80'
+            }`}
+        >
+          <div>
+            <div className="text-xs font-extrabold">{t.onboarding.replayLabel}</div>
+            <p className={`text-[11px] mt-0.5 ${mutedCls}`}>{t.onboarding.replayDesc}</p>
+          </div>
+          <button
+            type="button"
+            data-testid="preferences-replay-tour"
+            onClick={() => {
+              hapticNav();
+              onReplayTour();
+            }}
+            className={`tactile-press py-2.5 px-3.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 shrink-0 cursor-pointer transition ${inactiveCls}`}
+          >
+            <Compass className="w-4 h-4 text-indigo-500" aria-hidden="true" />
+            <span>{t.onboarding.replayBtn}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

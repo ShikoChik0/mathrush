@@ -13,6 +13,7 @@ import {
   Target,
   CheckCircle2,
   Lightbulb,
+  Compass,
 } from 'lucide-react';
 import type { LocalMistakeRecord, LocalSessionRecord } from '../db/localDb';
 import type { ConcreteOperation } from '../engine/mathrushEngine';
@@ -36,6 +37,7 @@ interface LearnViewProps {
   onStartMistakeReview: () => void;
   onPracticeWeakOp: (op: ConcreteOperation) => void;
   onGoToArena: () => void;
+  onReplayTour?: () => void;
 }
 
 export function LearnView({
@@ -48,6 +50,7 @@ export function LearnView({
   onStartMistakeReview,
   onPracticeWeakOp,
   onGoToArena,
+  onReplayTour,
 }: LearnViewProps) {
   const { language, darkMode: ctxDark, t, formatText } = useAppPreferences();
   const darkMode = darkModeProp ?? ctxDark;
@@ -138,6 +141,41 @@ export function LearnView({
       {/* ================= SUB-TAB 1: SMART TELEMETRY AI COACH ================= */}
       {subTab === 'coach' && (
         <div key="sub-coach" className="space-y-4 animate-screen-in">
+          {/* Kartu Ringkas Ulangi Tur Panduan */}
+          {onReplayTour && (
+            <div
+              className={`rounded-2xl border p-3.5 sm:p-4 flex items-center justify-between gap-3 ${darkMode
+                  ? 'bg-indigo-500/10 border-indigo-500/30'
+                  : 'bg-indigo-50/70 border-indigo-200/90'
+                }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Compass className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-extrabold truncate">
+                    {t.onboarding.learnBannerTitle}
+                  </div>
+                  <p className={`text-[11px] leading-snug ${mutedCls}`}>
+                    {t.onboarding.learnBannerSub}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="learn-replay-tour"
+                onClick={() => {
+                  hapticNav();
+                  onReplayTour();
+                }}
+                className="tactile-press px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+              >
+                {t.onboarding.learnBannerBtn}
+              </button>
+            </div>
+          )}
+
           {/* Diagnosis Hero Card */}
           <div className={`rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">

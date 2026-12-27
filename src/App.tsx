@@ -113,6 +113,13 @@ import { NotificationsCard } from './components/NotificationsCard';
 import { ProfileFooter } from './components/ProfileFooter';
 import { DailyChallengeCard } from './components/DailyChallengeCard';
 import { StatsVisualCard } from './components/StatsVisualCard';
+import { OnboardingTour, type OnboardingTourStep } from './components/OnboardingTour';
+import { QuickSetupModal } from './components/QuickSetupModal';
+import {
+  completeOnboarding,
+  resolveOnboardingStatus,
+  setOnboardingCompletedLocally,
+} from './services/onboardingService';
 import { useAppPreferences } from './i18n/AppPreferencesContext';
 import { hapticNav, hapticCountdown, hapticSuccess } from './services/hapticService';
 import {
@@ -279,6 +286,10 @@ export default function App() {
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [showQuickSetup, setShowQuickSetup] = useState<boolean>(false);
+  const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
+  const onboardingCheckedKeyRef = useRef<string | null>(null);
+  const tourLaunchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // === USER, QUESTS & HISTORY STATE ===
   const [profile, setProfile] = useState<LocalProfile | null>(null);
@@ -2327,33 +2338,35 @@ export default function App() {
             )}
 
             {/* Tantangan Harian Global (Ala Wordle) */}
-            <DailyChallengeCard
-              dateKey={getWibDateKey()}
-              edition={getDailyEditionNumber()}
-              attempt={todayDailyAttempt}
-              streak={dailyStreak}
-              totalPlayers={dailyTotalPlayers}
-              countdownText={
-                language === 'en'
-                  ? `${wibCountdowns.dailyHours}h ${wibCountdowns.dailyMinutes}m`
-                  : `${wibCountdowns.dailyHours}j ${wibCountdowns.dailyMinutes}m`
-              }
-              playerName={displayProfileName}
-              onPlayDaily={() => void handleStartDailyChallenge()}
-              onToast={showToast}
-            />
+            <div data-tour="tour-daily">
+              <DailyChallengeCard
+                dateKey={getWibDateKey()}
+                edition={getDailyEditionNumber()}
+                attempt={todayDailyAttempt}
+                streak={dailyStreak}
+                totalPlayers={dailyTotalPlayers}
+                countdownText={
+                  language === 'en'
+                    ? `${wibCountdowns.dailyHours}h ${wibCountdowns.dailyMinutes}m`
+                    : `${wibCountdowns.dailyHours}j ${wibCountdowns.dailyMinutes}m`
+                }
+                playerName={displayProfileName}
+                onPlayDaily={() => void handleStartDailyChallenge()}
+                onToast={showToast}
+              />
 
-            {/* Greeting & Quick Sync Card */}
-            <div
-              className={`stagger-1 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <UserAvatar
-                  src={profile?.avatarUrl}
-                  name={displayProfileName}
-                  sizeClass="w-12 h-12 rounded-2xl shadow-xs"
-                  textClass="text-xl"
-                />
+              {/* Greeting & Quick Sync Card */}
+              <div
+                className={`stagger-1 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <UserAvatar
+                    src={profile?.avatarUrl}
+                    name={displayProfileName}
+                    sizeClass="w-12 h-12 rounded-2xl shadow-xs"
+                    textClass="text-xl"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-extrabold text-base sm:text-lg truncate">
@@ -2408,7 +2421,7 @@ export default function App() {
             </div>
 
             {/* SECTION 1: PILIH MODE PERMAINAN */}
-            <section className={`stagger-2 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+            <section data-tour="tour-mode" className={`stagger-2 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -2640,7 +2653,7 @@ export default function App() {
             </section>
 
             {/* SECTION 2: TINGKAT KESULITAN & BOBOT SKOR */}
-            <section className={`stagger-3 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+            <section data-tour="tour-difficulty" className={`stagger-3 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -2703,7 +2716,7 @@ export default function App() {
 
             {/* SECTION 3: JENIS OPERASI SOAL (RANKED / DEFAULT) */}
             {gameMode !== 'zen_practice' && (
-              <section className={`stagger-4 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
+              <section data-tour="tour-operations" className={`stagger-4 rounded-3xl border p-5 sm:p-6 ${cardCls}`}>
                 <div className="flex items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-2.5">
                     <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center">
@@ -3996,7 +4009,7 @@ export default function App() {
 
             {profileTab === 'settings' && (
               <div key="tab-settings" className="space-y-4 animate-screen-in">
-                <PreferencesCard />
+                <PreferencesCard onReplayTour={handleReplayTour} />
 
                 <AudioHapticCard muted={muted} onToggleMuted={() => setMuted((m) => !m)} />
 
@@ -4105,6 +4118,29 @@ export default function App() {
             <ProfileFooter />
           </div>
         )}
+
+        <QuickSetupModal
+          isOpen={showQuickSetup}
+          muted={muted}
+          onToggleMuted={() => setMuted((m) => !m)}
+          onContinueToTour={handleContinueFromQuickSetup}
+          onSkip={handleSkipQuickSetup}
+        />
+
+        <OnboardingTour
+          isOpen={isTourOpen}
+          steps={tourSteps}
+          labels={{
+            skip: t.onboarding.tourSkip,
+            back: t.onboarding.tourBack,
+            next: t.onboarding.tourNext,
+            finish: t.onboarding.tourFinish,
+            stepOf: (current, total) =>
+              formatText(t.onboarding.tourStepOf, { current, total }),
+          }}
+          onComplete={handleFinishTour}
+          onSkip={handleSkipTour}
+        />
       </main>
     </div>
   );
