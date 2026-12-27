@@ -679,21 +679,18 @@ export const id = {
       'Tur dilewati. Kamu bisa mengulanginya kapan saja di tab Learn atau Profile.',
 
     steps: {
-      modeTitle: 'Pilih Mode & Durasi',
+      modeTitle: 'Pilih Mode Main',
       modeDesc:
-        'Pilih Kejar Waktu atau Sprint untuk skor Ranked, atau Zen untuk latihan santai. Di sini juga kamu atur durasi, target soal, atau operasi khusus Zen.',
-      settingsTitle: 'Atur Tingkat Kesulitan',
+        'Pilih Rush untuk adu cepat lawan waktu, atau Zen untuk latihan santai tanpa timer (bisa pilih operasi +, −, ×, ÷ sendiri).',
+      settingsTitle: 'Atur Kesulitan & Sesi',
       settingsDesc:
-        'Pilih level dari Dasar sampai Insane. Semakin tinggi level, semakin besar bobot skor dan bonus XP yang kamu dapat.',
-      opsTitle: 'Pilih Jenis Operasi',
-      opsDesc:
-        'Biarkan Campuran untuk semua jenis soal, atau pilih operasi spesifik (+, −, ×, ÷) yang ingin kamu latih.',
+        'Sesuaikan tingkat kesulitan (Basic sampai Insane), durasi/jumlah soal, dan jenis operasi sesuai kemampuanmu.',
       dailyTitle: 'Tantangan Harian Global',
       dailyDesc:
         '15 soal yang sama persis untuk semua pemain sedunia, 1x kesempatan per hari. Uji peringkat harianmu di sini!',
-      learnDuelsTitle: 'Tab Belajar & Duel',
+      learnDuelsTitle: 'Tab Learn & Duels',
       learnDuelsDesc:
-        'Buka Belajar untuk 14+ trik hitung cepat & ulangi soal salah, atau tab sebelah (Duel) untuk adu 1v1 bareng teman.',
+        'Buka Learn untuk pelajari 14+ trik hitung cepat & ulang soal yang salah, atau Duels untuk adu 1v1 bareng teman.',
       profileTitle: 'Statistik & Ulangi Tur',
       profileDesc:
         'Pantau heatmap 12 minggu, kecepatan per operasi, dan ulangi tur panduan ini kapan saja di tab Profile.',

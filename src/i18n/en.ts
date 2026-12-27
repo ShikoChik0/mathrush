@@ -681,21 +681,18 @@ export const en: TranslationDictionary = {
       'Tour skipped. You can replay it anytime from the Learn or Profile tab.',
 
     steps: {
-      modeTitle: 'Choose Mode & Duration',
+      modeTitle: 'Choose Your Game Mode',
       modeDesc:
-        'Pick Timed or Sprint for Ranked scores, or Zen for relaxed practice. Set your timer, question count, or custom Zen operations right here.',
-      settingsTitle: 'Set Difficulty Level',
+        'Pick Rush to race against the clock, or Zen for relaxed practice (you can pick specific +, −, ×, ÷ operations).',
+      settingsTitle: 'Difficulty & Session Setup',
       settingsDesc:
-        'Choose from Easy to Insane. Higher difficulty gives bigger score multipliers and bonus XP.',
-      opsTitle: 'Pick Operations',
-      opsDesc:
-        'Keep Mixed for all question types, or select specific operations (+, −, ×, ÷) you want to drill.',
+        'Adjust difficulty (Basic to Insane), timer/question count, and operations to match your pace.',
       dailyTitle: 'Global Daily Challenge',
       dailyDesc:
         'The exact same 15 questions worldwide, one attempt per day. Test your global daily rank here!',
       learnDuelsTitle: 'Learn & Duels Tabs',
       learnDuelsDesc:
-        'Open Learn for 14+ mental math tricks & Mistake Review, or Duels right next to it to challenge friends 1v1.',
+        'Open Learn for 14+ mental math tricks & Mistake Review, or Duels to challenge friends 1v1.',
       profileTitle: 'Stats & Replay Tour',
       profileDesc:
         'Track your 12-week heatmap, per-operation speed, and replay this tour anytime in Profile.',
