@@ -5,6 +5,8 @@ export interface OnboardingTourStep {
     target: string; // cocok dengan atribut data-tour="..."
     title: string;
     description: string;
+    /** Jika true, pemain bisa langsung klik & ubah pengaturan di dalam area yang disorot */
+    interactive?: boolean;
 }
 
 export interface OnboardingTourLabels {
@@ -55,9 +57,10 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
     const [stepIndex, setStepIndex] = useState(0);
     const [rect, setRect] = useState<SpotlightRect | null>(null);
 
-    const currentStep = steps[stepIndex];
-    const isFirstStep = stepIndex === 0;
-    const isLastStep = stepIndex === steps.length - 1;
+    const safeIndex = Math.min(stepIndex, Math.max(0, steps.length - 1));
+    const currentStep = steps[safeIndex];
+    const isFirstStep = safeIndex === 0;
+    const isLastStep = safeIndex === steps.length - 1;
 
     // Reset ke langkah pertama setiap kali tur dibuka ulang
     useEffect(() => {
@@ -79,26 +82,35 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
         }
 
         const r = el.getBoundingClientRect();
-        setRect({
-            top: Math.max(4, r.top - SPOTLIGHT_PADDING),
-            left: Math.max(4, r.left - SPOTLIGHT_PADDING),
-            width: Math.min(window.innerWidth - 8, r.width + SPOTLIGHT_PADDING * 2),
-            height: r.height + SPOTLIGHT_PADDING * 2,
-        });
+        const top = Math.max(4, Math.round(r.top - SPOTLIGHT_PADDING));
+        const left = Math.max(4, Math.round(r.left - SPOTLIGHT_PADDING));
+        const width = Math.min(
+            window.innerWidth - left - 4,
+            Math.round(r.width + SPOTLIGHT_PADDING * 2)
+        );
+        const height = Math.round(r.height + SPOTLIGHT_PADDING * 2);
+
+        setRect({ top, left, width, height });
     }, [isOpen, currentStep]);
 
-    // Scroll otomatis ke elemen target saat berpindah langkah
+    // Scroll ke elemen target + pantau perubahan ukuran saat pemain mengubah mode/opsi
     useEffect(() => {
         if (!isOpen || !currentStep) return;
 
         const el = findVisibleTarget(currentStep.target);
-        if (el) {
+        if (el && !el.closest('header')) {
             el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
         }
 
         measureTarget();
-        const t1 = window.setTimeout(measureTarget, 180);
-        const t2 = window.setTimeout(measureTarget, 420);
+        const t1 = window.setTimeout(measureTarget, 160);
+        const t2 = window.setTimeout(measureTarget, 380);
+
+        let observer: ResizeObserver | null = null;
+        if (el && typeof ResizeObserver !== 'undefined') {
+            observer = new ResizeObserver(() => measureTarget());
+            observer.observe(el);
+        }
 
         window.addEventListener('resize', measureTarget);
         window.addEventListener('scroll', measureTarget, true);
@@ -106,6 +118,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
         return () => {
             window.clearTimeout(t1);
             window.clearTimeout(t2);
+            observer?.disconnect();
             window.removeEventListener('resize', measureTarget);
             window.removeEventListener('scroll', measureTarget, true);
         };
@@ -125,15 +138,15 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
 
     if (!isOpen || !currentStep) return null;
 
-    // Hitung posisi kartu tooltip agar tidak terpotong layar HP
     const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 400;
     const cardMaxWidth = Math.min(360, viewportWidth - VIEWPORT_MARGIN * 2);
 
     let cardStyle: React.CSSProperties;
+    let arrowPosition: 'top' | 'bottom' | null = null;
+    let arrowLeftPx = cardMaxWidth / 2;
 
     if (!rect) {
-        // Fallback jika elemen target tidak ditemukan: tampilkan di tengah layar
         cardStyle = {
             top: '50%',
             left: '50%',
@@ -143,65 +156,121 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
     } else {
         const spaceBelow = viewportHeight - (rect.top + rect.height);
         const spaceAbove = rect.top;
-        const placeBelow = spaceBelow >= 210 || spaceBelow >= spaceAbove;
+        const placeBelow = spaceBelow >= 220 || spaceBelow >= spaceAbove;
 
-        const idealLeft = rect.left + rect.width / 2 - cardMaxWidth / 2;
+        const targetCenterX = rect.left + rect.width / 2;
         const clampedLeft = Math.max(
             VIEWPORT_MARGIN,
-            Math.min(idealLeft, viewportWidth - cardMaxWidth - VIEWPORT_MARGIN)
+            Math.min(targetCenterX - cardMaxWidth / 2, viewportWidth - cardMaxWidth - VIEWPORT_MARGIN)
         );
 
+        arrowLeftPx = Math.max(24, Math.min(cardMaxWidth - 24, targetCenterX - clampedLeft));
+
         if (placeBelow) {
+            const topPos = Math.min(rect.top + rect.height + 14, viewportHeight - 220);
             cardStyle = {
-                top: Math.min(rect.top + rect.height + 14, viewportHeight - 200),
+                top: Math.max(VIEWPORT_MARGIN, topPos),
                 left: clampedLeft,
                 width: cardMaxWidth,
             };
+            // Tampilkan panah atas hanya jika kartu benar-benar berada di bawah target
+            if (topPos >= rect.top + rect.height + 4) {
+                arrowPosition = 'top';
+            }
         } else {
+            const bottomPos = Math.min(viewportHeight - rect.top + 14, viewportHeight - 220);
             cardStyle = {
-                bottom: Math.min(viewportHeight - rect.top + 14, viewportHeight - 16),
+                bottom: Math.max(VIEWPORT_MARGIN, bottomPos),
                 left: clampedLeft,
                 width: cardMaxWidth,
             };
+            if (viewportHeight - bottomPos <= rect.top - 4) {
+                arrowPosition = 'bottom';
+            }
         }
     }
 
+    const isInteractive = Boolean(currentStep.interactive);
+
     return (
         <div
-            className="fixed inset-0 z-[100] select-none"
+            className="fixed inset-0 z-[100] pointer-events-none select-none"
             role="dialog"
             aria-modal="true"
             aria-label={currentStep.title}
         >
-            {/* Lapisan gelap penutup layar (saat fallback tanpa target) */}
+            {/* Fallback jika target tidak ditemukan */}
             {!rect && (
-                <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-[2px] transition-opacity" />
+                <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-[2px] pointer-events-auto" />
             )}
 
-            {/* Kotak sorotan Spotlight */}
+            {/* 4 Panel Gelap mengelilingi lubang sorotan agar area target tetap bisa diklik */}
             {rect && (
-                <div
-                    className="fixed rounded-2xl border-2 border-indigo-400/90 pointer-events-none transition-all duration-300 ease-out"
-                    style={{
-                        top: rect.top,
-                        left: rect.left,
-                        width: rect.width,
-                        height: rect.height,
-                        boxShadow: '0 0 0 9999px rgba(2, 6, 23, 0.78), 0 0 24px rgba(99, 102, 241, 0.45)',
-                    }}
-                />
+                <>
+                    <div
+                        className="fixed left-0 right-0 top-0 bg-slate-950/75 pointer-events-auto transition-all duration-300 ease-out"
+                        style={{ height: Math.max(0, rect.top) }}
+                    />
+                    <div
+                        className="fixed left-0 right-0 bottom-0 bg-slate-950/75 pointer-events-auto transition-all duration-300 ease-out"
+                        style={{ top: Math.max(0, rect.top + rect.height) }}
+                    />
+                    <div
+                        className="fixed left-0 bg-slate-950/75 pointer-events-auto transition-all duration-300 ease-out"
+                        style={{
+                            top: Math.max(0, rect.top),
+                            width: Math.max(0, rect.left),
+                            height: Math.max(0, rect.height),
+                        }}
+                    />
+                    <div
+                        className="fixed right-0 bg-slate-950/75 pointer-events-auto transition-all duration-300 ease-out"
+                        style={{
+                            top: Math.max(0, rect.top),
+                            left: Math.max(0, rect.left + rect.width),
+                            height: Math.max(0, rect.height),
+                        }}
+                    />
+
+                    {/* Bingkai sorotan: tembus klik jika interactive, terkunci jika non-interactive */}
+                    <div
+                        className={`fixed rounded-2xl border-2 border-indigo-400/95 transition-all duration-300 ease-out ${isInteractive ? 'pointer-events-none' : 'pointer-events-auto'
+                            }`}
+                        style={{
+                            top: rect.top,
+                            left: rect.left,
+                            width: rect.width,
+                            height: rect.height,
+                            boxShadow: '0 0 24px rgba(99, 102, 241, 0.5)',
+                        }}
+                    />
+                </>
             )}
 
             {/* Kartu Penjelasan */}
             <div
-                className="fixed z-[101] rounded-2xl border border-indigo-500/30 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-2xl shadow-slate-950/50 transition-all duration-300 ease-out"
+                className="fixed z-[101] pointer-events-auto rounded-2xl border border-indigo-500/40 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-2xl shadow-slate-950/60 transition-all duration-300 ease-out"
                 style={cardStyle}
             >
+                {/* Panah penunjuk ke target */}
+                {arrowPosition === 'top' && (
+                    <div
+                        className="absolute -top-2 w-3.5 h-3.5 rotate-45 border-l border-t border-indigo-500/40 bg-white dark:bg-slate-900"
+                        style={{ left: arrowLeftPx - 7 }}
+                    />
+                )}
+                {arrowPosition === 'bottom' && (
+                    <div
+                        className="absolute -bottom-2 w-3.5 h-3.5 rotate-45 border-r border-b border-indigo-500/40 bg-white dark:bg-slate-900"
+                        style={{ left: arrowLeftPx - 7 }}
+                    />
+                )}
+
                 {/* Header: Indikator langkah + Tombol Lewati */}
                 <div className="flex items-center justify-between gap-2 mb-2.5">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-600 dark:text-indigo-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse" />
-                        {labels.stepOf(stepIndex + 1, steps.length)}
+                        {labels.stepOf(safeIndex + 1, steps.length)}
                     </span>
 
                     <button
@@ -226,9 +295,9 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
                     {steps.map((s, idx) => (
                         <span
                             key={s.id}
-                            className={`h-1.5 rounded-full transition-all duration-200 ${idx === stepIndex
+                            className={`h-1.5 rounded-full transition-all duration-200 ${idx === safeIndex
                                     ? 'w-5 bg-indigo-500'
-                                    : idx < stepIndex
+                                    : idx < safeIndex
                                         ? 'w-1.5 bg-indigo-400/60'
                                         : 'w-1.5 bg-slate-300 dark:bg-slate-700'
                                 }`}

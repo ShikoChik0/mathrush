@@ -871,12 +871,14 @@ export default function App() {
         target: 'tour-mode',
         title: t.onboarding.steps.modeTitle,
         description: t.onboarding.steps.modeDesc,
+        interactive: true,
       },
       {
         id: 'difficulty',
         target: 'tour-difficulty',
         title: t.onboarding.steps.settingsTitle,
         description: t.onboarding.steps.settingsDesc,
+        interactive: true,
       },
     ];
 
@@ -884,8 +886,9 @@ export default function App() {
       steps.push({
         id: 'operations',
         target: 'tour-operations',
-        title: t.onboarding.steps.settingsTitle,
-        description: t.onboarding.steps.settingsDesc,
+        title: t.onboarding.steps.opsTitle,
+        description: t.onboarding.steps.opsDesc,
+        interactive: true,
       });
     }
 
@@ -2288,6 +2291,7 @@ export default function App() {
                 return (
                   <button
                     key={item.id}
+                    data-tour={`nav-${item.id}`}
                     onClick={() => {
                       hapticNav();
                       setScreen(item.id);
@@ -2363,6 +2367,7 @@ export default function App() {
               return (
                 <button
                   key={item.id}
+                  data-tour={`nav-${item.id}`}
                   onClick={() => {
                     hapticNav();
                     setScreen(item.id);
@@ -2500,19 +2505,19 @@ export default function App() {
                 onPlayDaily={() => void handleStartDailyChallenge()}
                 onToast={showToast}
               />
+            </div>
 
-              {/* Greeting & Quick Sync Card */}
-              <div
-                className={`stagger-1 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <UserAvatar
-                    src={profile?.avatarUrl}
-                    name={displayProfileName}
-                    sizeClass="w-12 h-12 rounded-2xl shadow-xs"
-                    textClass="text-xl"
-                  />
-                </div>
+            {/* Greeting & Quick Sync Card */}
+            <div
+              className={`stagger-1 rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <UserAvatar
+                  src={profile?.avatarUrl}
+                  name={displayProfileName}
+                  sizeClass="w-12 h-12 rounded-2xl shadow-xs"
+                  textClass="text-xl"
+                />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-extrabold text-base sm:text-lg truncate">
