@@ -784,13 +784,147 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
       authSub?.data.subscription.unsubscribe();
       clearInterval(countdownClock);
+      if (tourLaunchTimerRef.current) {
+        clearTimeout(tourLaunchTimerRef.current);
+        tourLaunchTimerRef.current = null;
+      }
     };
   }, [openChallengeInput, refreshLocalData, showToast]);
+
+  // === ONBOARDING QUICK SETUP & SPOTLIGHT TOUR (OFFLINE-FIRST + SYNC CLOUD) ===
+  useEffect(() => {
+    if (!isInitReady || !hasOnboarded || isSyncing || !profile) return;
+    if (screen !== 'home' || pendingChallenge || pendingLiveRoom) return;
+
+    const checkKey = profile.userId ? `user:${profile.userId}` : 'guest';
+    if (onboardingCheckedKeyRef.current === checkKey) return;
+
+    let cancelled = false;
+    const hasLocalHistory =
+      (profile.gamesPlayed ?? 0) > 0 ||
+      recentSessions.length > 0 ||
+      dailyAttempts.length > 0;
+
+    void resolveOnboardingStatus({
+      userId: profile.userId ?? null,
+      hasLocalHistory,
+    }).then((completed) => {
+      if (cancelled) return;
+      onboardingCheckedKeyRef.current = checkKey;
+      if (!completed) {
+        setShowQuickSetup(true);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isInitReady,
+    hasOnboarded,
+    isSyncing,
+    profile,
+    screen,
+    pendingChallenge,
+    pendingLiveRoom,
+    recentSessions.length,
+    dailyAttempts.length,
+  ]);
+
+  const handleContinueFromQuickSetup = useCallback(() => {
+    setShowQuickSetup(false);
+    setIsTourOpen(true);
+  }, []);
+
+  const handleSkipQuickSetup = useCallback(() => {
+    setShowQuickSetup(false);
+    setIsTourOpen(true);
+  }, []);
+
+  const handleFinishTour = useCallback(() => {
+    setIsTourOpen(false);
+    void completeOnboarding(profile?.userId);
+  }, [profile?.userId]);
+
+  const handleSkipTour = useCallback(() => {
+    setIsTourOpen(false);
+    void completeOnboarding(profile?.userId);
+    showToast(tRef.current.onboarding.tourSkippedToast);
+  }, [profile?.userId, showToast]);
+
+  const handleReplayTour = useCallback(() => {
+    if (tourLaunchTimerRef.current) {
+      clearTimeout(tourLaunchTimerRef.current);
+    }
+    setShowQuickSetup(false);
+    setScreen('home');
+    tourLaunchTimerRef.current = setTimeout(() => {
+      tourLaunchTimerRef.current = null;
+      setIsTourOpen(true);
+    }, 150);
+  }, []);
+
+  const tourSteps = useMemo<OnboardingTourStep[]>(() => {
+    const steps: OnboardingTourStep[] = [
+      {
+        id: 'mode',
+        target: 'tour-mode',
+        title: t.onboarding.steps.modeTitle,
+        description: t.onboarding.steps.modeDesc,
+      },
+      {
+        id: 'difficulty',
+        target: 'tour-difficulty',
+        title: t.onboarding.steps.settingsTitle,
+        description: t.onboarding.steps.settingsDesc,
+      },
+    ];
+
+    if (gameMode !== 'zen_practice') {
+      steps.push({
+        id: 'operations',
+        target: 'tour-operations',
+        title: t.onboarding.steps.settingsTitle,
+        description: t.onboarding.steps.settingsDesc,
+      });
+    }
+
+    steps.push(
+      {
+        id: 'daily',
+        target: 'tour-daily',
+        title: t.onboarding.steps.dailyTitle,
+        description: t.onboarding.steps.dailyDesc,
+      },
+      {
+        id: 'learn-duels',
+        target: 'nav-learn',
+        title: t.onboarding.steps.learnDuelsTitle,
+        description: t.onboarding.steps.learnDuelsDesc,
+      },
+      {
+        id: 'profile',
+        target: 'nav-profile',
+        title: t.onboarding.steps.profileTitle,
+        description: t.onboarding.steps.profileDesc,
+      }
+    );
+
+    return steps;
+  }, [gameMode, t]);
 
   // Tangani tombol Back Android agar tidak langsung keluar paksa
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const listenerPromise = CapacitorApp.addListener('backButton', () => {
+      if (isTourOpen) {
+        handleSkipTour();
+        return;
+      }
+      if (showQuickSetup) {
+        handleSkipQuickSetup();
+        return;
+      }
       if (screen === 'countdown') {
         clearActiveSessionTimers();
         setScreen('home');
@@ -1920,6 +2054,10 @@ export default function App() {
   const handleLogout = async () => {
     const fresh = await logoutAndClearLocal();
     localStorage.removeItem('mr_onboarded');
+    setOnboardingCompletedLocally(false);
+    onboardingCheckedKeyRef.current = null;
+    setShowQuickSetup(false);
+    setIsTourOpen(false);
     setHasOnboarded(false);
     setProfile(fresh);
     await refreshLocalData();
@@ -1931,6 +2069,10 @@ export default function App() {
     if (!window.confirm(t.profile.resetConfirmPrompt)) return;
     const fresh = await clearAllLocalData();
     localStorage.removeItem('mr_onboarded');
+    setOnboardingCompletedLocally(false);
+    onboardingCheckedKeyRef.current = null;
+    setShowQuickSetup(false);
+    setIsTourOpen(false);
     setHasOnboarded(false);
     setProfile(fresh);
     await refreshLocalData();
@@ -1945,6 +2087,10 @@ export default function App() {
     try {
       const fresh = await deleteCloudAccountAndLocal();
       localStorage.removeItem('mr_onboarded');
+      setOnboardingCompletedLocally(false);
+      onboardingCheckedKeyRef.current = null;
+      setShowQuickSetup(false);
+      setIsTourOpen(false);
       setHasOnboarded(false);
       setProfile(fresh);
       await refreshLocalData();
@@ -3656,6 +3802,7 @@ export default function App() {
             onStartMistakeReview={() => void handleStartMistakeReview()}
             onPracticeWeakOp={handlePracticeWeakOp}
             onGoToArena={() => setScreen('home')}
+            onReplayTour={handleReplayTour}
           />
         )}
 
